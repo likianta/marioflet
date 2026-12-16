@@ -2,7 +2,7 @@
 name = "marioflet"
 version = "0.1.0a0"
 description = "Flet plus marionette controls."
-# readme = "README.md"
+readme = "README.md"
 authors = [
     { name = "Likianta Me", email = "likianta@foxmail.com" }
 ]
