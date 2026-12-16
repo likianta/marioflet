@@ -136,6 +136,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     restart.set_defaults(func=_cmd_restart)
 
+    focus = subparsers.add_parser(
+        "focus",
+        help="Bring the Flet client window to the front.",
+    )
+    focus.set_defaults(func=_cmd_focus)
+
     stop = subparsers.add_parser("stop", help="Stop the running dev session.")
     stop.set_defaults(func=_cmd_stop)
 
@@ -191,6 +197,69 @@ def _cmd_restart(_options: argparse.Namespace) -> None:
     _ensure_dev_alive(state)
     _state_dir().joinpath(RESTART_FILE).write_text("1", encoding="utf-8")
     print("Client restart requested.")
+
+
+def _cmd_focus(_options: argparse.Namespace) -> None:
+    _load_state()
+    _focus_client_window()
+
+
+def _focus_client_window() -> None:
+    system = platform.system()
+    if system == "Darwin":
+        script = """
+tell application "System Events"
+  tell process "Flet"
+    try
+      set value of attribute "AXMinimized" of window 1 to false
+    end try
+    set frontmost to true
+  end tell
+end tell
+"""
+        result = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            # The client may not be named "Flet" when an app is packaged.
+            result = subprocess.run(
+                ["osascript", "-e", 'tell application "Flet" to activate'],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout).strip()
+            raise MariofletError(
+                "Could not focus the Flet window"
+                + (f": {detail}" if detail else ".")
+            )
+        print("Focused the Flet window.")
+        return
+
+    if system == "Windows":
+        result = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "(New-Object -ComObject WScript.Shell).AppActivate('Flet')",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise MariofletError("Could not focus the Flet window.")
+        print("Focused the Flet window.")
+        return
+
+    raise MariofletError(
+        f"`marioflet focus` is not implemented on {system} yet."
+    )
 
 
 def _cmd_stop(_options: argparse.Namespace) -> None:

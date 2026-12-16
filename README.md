@@ -162,6 +162,7 @@ ft.FilledButton("Increment", key="counter_button", on_click=increment)
 | `marioflet connect` | Print the current Marionette VM service URI. |
 | `marioflet reload` | Restart the Python app through Flet's watcher. |
 | `marioflet restart` | Restart the Flutter client and update the VM service URI. |
+| `marioflet focus` | Unminimize and bring the Flet client window to the front. |
 | `marioflet stop` | Stop the dev session and clean up. |
 
 Useful `dev` options:
@@ -187,7 +188,7 @@ Runtime state is written to `.marioflet/session.json` and `.marioflet/restart.re
 ## Development notes
 
 - **Start order matters.** The CLI starts the Flet server first and only then launches the client. If you start them manually, do the same; starting the client during server restarts can leave Flet's boot screen stuck on "Working...".
-- **Keep the app window visible.** On macOS, an occluded or unfocused Flutter window may not produce new frames. Clicks and server-side events still work, but `get_interactive_elements` and screenshots can show stale UI. Bring the Flet window to the front before visual verification.
+- **Background interaction works, but visual readback can lag.** Pointer events dispatched by Marionette (`tap`, `enter_text`, `swipe`) still reach Flutter callbacks when the window is unfocused, occluded, or minimized; the handler runs and the app state changes. The render/readback side depends on Flutter's lifecycle: `inactive` (unfocused, or covered by another window on the same Space) keeps frames flowing, while `hidden` (minimized or otherwise not visible) defers frames. In the `hidden` state, `get_interactive_elements` and screenshots can show stale UI until the window is restored. Run `marioflet focus` before visual verification; it also unminimizes the window on macOS.
 - **Prefer `key` over `control_<id>` for AI targeting.** Flet maps a Python control's `key` to a Flutter `ValueKey`; Marionette exposes it as the `key` selector. The `control_<id>` keys are runtime-generated and change across restarts.
 - **`ft.Semantics` is not a `ValueKey`.** `Semantics(identifier=...)` is an accessibility layer, not widget identity. Use it for custom-painted or unkeyed content; use `key` for buttons, fields, and other interactive controls. Avoid wrapping frequently updated text in `Semantics`.
 - **Marionette is debug-only.** Never enable it in a release build.
@@ -197,13 +198,32 @@ Runtime state is written to `.marioflet/session.json` and `.marioflet/restart.re
 - **Windows is not tested yet.** The CLI defaults to the `windows` device on Windows, but the client build and toolchain path are currently macOS-first.
 - **`upstream/flet` is a local clone with direct edits.** This project does not maintain a patch series or submit changes upstream.
 
+## Flutter behavior probe
+
+`test/click_counter_in_unfocused_window.dart` is a plain Flutter app (not a Flet app) used to compare Marionette behavior against Flutter's desktop lifecycle. It also logs `increment` and `AppLifecycleState` transitions.
+
+Run it with:
+
+```bash
+flutter run -d macos -t test/click_counter_in_unfocused_window.dart
+```
+
+Observed on macOS:
+
+- Unfocused but visible, or covered by another window on the same Space: lifecycle is `inactive`; taps fire callbacks and the element tree updates normally.
+- Minimized (or otherwise hidden): lifecycle becomes `hidden`; taps still fire callbacks, but the widget tree/screenshot can stay stale until the window is restored.
+- `marioflet focus` restores and focuses the Flet window; for this plain Flutter probe, use the macOS app's own process name with System Events.
+
+This confirms that the earlier stale readback is a lifecycle/frame-scheduling effect, not a Marionette interaction failure.
+
 ## Project layout
 
 ```text
-src/marioflet/cli.py         Command-line orchestration
-playground/click_counter.py  Minimal Flet app used by the PoC
-upstream/flet/               Local Flet checkout (git-ignored)
-test/                        Placeholder for tests
+src/marioflet/cli.py                        Command-line orchestration
+playground/click_counter.py                 Minimal Flet app used by the PoC
+test/click_counter_in_unfocused_window.dart Plain Flutter behavior probe
+pubspec.yaml / macos/                       Flutter project for the probe
+upstream/flet/                              Local Flet checkout (git-ignored)
 ```
 
 ## Status and next steps
@@ -211,12 +231,11 @@ test/                        Placeholder for tests
 Working today:
 
 - Click-counter Flet app driven by Marionette end to end.
-- `dev` / `connect` / `reload` / `restart` / `stop` orchestration.
+- `dev` / `connect` / `reload` / `restart` / `focus` / `stop` orchestration.
 - Stable `key`-based targeting.
 
 Next:
 
-- Add a `focus` command or auto-focus the Flet window before screenshots.
 - Trim the client to a light build by removing unused extensions.
 - Test and document the Windows path.
 - Optional: automatic MCP configuration from `marioflet connect`.

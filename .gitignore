@@ -1,5 +1,9 @@
 /.*/
+/.flutter-plugins
+/.flutter-plugins-dependencies
 /.python-version
+/build/
+/macos/
 /upstream/
 .DS_Store
 __pycache__/
