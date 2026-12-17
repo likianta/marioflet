@@ -40,8 +40,9 @@ Flet 1.x renders its controls with the standalone `material_ui` / `cupertino_ui`
 - [uv](https://docs.astral.sh/uv/)
 - Flutter SDK (the PoC used 3.50.1; Flet's checkout pins 3.47.9 in `.fvmrc`)
 - Xcode and CocoaPods for the macOS client build
+- Windows: Visual Studio 2022 with Desktop development with C++ and a Windows 10/11 SDK
 - `marionette_mcp` 1.0.0, registered as an MCP server in your AI client
-- A local clone of the Flet repository under `upstream/flet`
+- A local clone of the Flet repository under `upstream/flet`; see the [client instrumentation guide](upstream/patches_to_flet/README.md)
 
 ## Setup
 
@@ -57,49 +58,15 @@ The first `marioflet dev` may let `flet run` provision `flet-cli` / `flet-web`; 
 
 ### 2. Prepare the Flet client
 
-```bash
-git clone https://github.com/flet-dev/flet upstream/flet
-```
+Clone Flet into `upstream/flet`, then instrument its Flutter client with Marionette.
 
-The client lives in `upstream/flet/client`. For this repository's working copy it is already instrumented. If you recreate the clone, apply these changes:
+Follow the manual guide:
 
-Add the Marionette packages to the existing `dependencies:` section of `client/pubspec.yaml`:
+**[Instrumenting the Flet Client for Marionette](upstream/patches_to_flet/README.md)**
 
-```yaml
-dependencies:
-  # ...existing Flet dependencies...
-  marionette_flutter: ^1.0.0
-  marionette_material: ^1.0.0
-  marionette_cupertino: ^1.0.0
-```
+It covers the `pubspec.yaml` dependencies, the `MarionetteBinding` initialization in `main.dart`, removing `flet_video`, resolving packages, and the Windows prerequisites.
 
-Initialize the binding at the very start of `client/lib/main.dart`, before `setupDesktop()` and before anything else touches `WidgetsFlutterBinding`:
-
-```dart
-import 'package:marionette_cupertino/marionette_cupertino.dart';
-import 'package:marionette_flutter/marionette_flutter.dart';
-import 'package:marionette_material/marionette_material.dart';
-
-void main([List<String>? args]) async {
-  if (kDebugMode) {
-    MarionetteBinding.ensureInitialized(
-      const MarionetteConfiguration().withMaterialUi().withCupertinoUi(),
-    );
-  }
-
-  await setupDesktop();
-  // ...
-}
-```
-
-The PoC also removes `flet_video` from the client. Its `media_kit` dependency downloads `libmpv` and mpv headers from GitHub during `pod install`, which can hang on slow networks. Remove the dependency, its import, and `flet_video.Extension()` if you do not need video playback.
-
-Resolve client dependencies:
-
-```bash
-cd upstream/flet/client
-flutter pub get
-```
+The result is a debug Flet client with `marionette_flutter`, `marionette_material`, and `marionette_cupertino`.
 
 ### 3. Register the Marionette MCP server
 
@@ -196,7 +163,7 @@ Runtime state is written to `.marioflet/session.json` and `.marioflet/restart.re
 - **Flet's hot reload is a process restart.** It is fast, but it does not preserve Python state. Flutter's state-preserving hot reload is only available for Dart code run through `flutter run`.
 - **Version coupling.** `marionette_mcp` and `marionette_flutter` must match. Flet's `material_ui` version can change when a different Flutter SDK resolves packages; pin versions if reproducibility matters.
 - **Windows is not tested yet.** The CLI defaults to the `windows` device on Windows, but the client build and toolchain path are currently macOS-first.
-- **`upstream/flet` is a local clone with direct edits.** This project does not maintain a patch series or submit changes upstream.
+- **`upstream/flet` is a local clone with direct edits.** Apply the changes described in the [client instrumentation guide](upstream/patches_to_flet/README.md). This project does not maintain a patch series or submit changes upstream.
 
 ## Flutter behavior probe
 
@@ -207,6 +174,8 @@ Run it with:
 ```bash
 flutter run -d macos -t test/click_counter_in_unfocused_window.dart
 ```
+
+The probe was generated for macOS; its `macos/` runner is git-ignored. It is not required to run the Flet click counter.
 
 Observed on macOS:
 
@@ -224,6 +193,7 @@ playground/click_counter.py                 Minimal Flet app used by the PoC
 test/click_counter_in_unfocused_window.dart Plain Flutter behavior probe
 pubspec.yaml / macos/                       Flutter project for the probe
 upstream/flet/                              Local Flet checkout (git-ignored)
+upstream/patches_to_flet/README.md          Flet client instrumentation guide
 ```
 
 ## Status and next steps

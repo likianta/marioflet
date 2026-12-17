@@ -4,6 +4,8 @@
 /.python-version
 /build/
 /macos/
-/upstream/
+/upstream/**
 .DS_Store
 __pycache__/
+!/upstream/patches_to_flet/
+!/upstream/patches_to_flet/**
