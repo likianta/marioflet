@@ -23,7 +23,7 @@ Current status: a working proof of concept on macOS and Windows, with a click-co
 ## How it works
 
 ```text
-marioflet dev
+python -m marioflet dev
 ├─ flet run ...            Python app + hot reload, served on port 8550
 └─ flutter run ...         Instrumented debug Flet client
       └─ VM service URI ──> marionette_mcp ──> AI agent
@@ -83,7 +83,7 @@ Then add `marionette_mcp` as a stdio MCP server in your AI client. `marionette_m
 Start a dev session:
 
 ```bash
-uv run marioflet dev playground/click_counter.py
+uv run python -m marioflet dev playground/click_counter.py
 ```
 
 What `dev` does:
@@ -97,7 +97,7 @@ What `dev` does:
 In another terminal, print the connection details:
 
 ```bash
-uv run marioflet connect
+uv run python -m marioflet connect
 ```
 
 Output:
@@ -125,12 +125,12 @@ ft.FilledButton("Increment", key="counter_button", on_click=increment)
 
 | Command | Description |
 | --- | --- |
-| `marioflet dev [script]` | Start the Flet server and the debug Flet client. |
-| `marioflet connect` | Print the current Marionette VM service URI. |
-| `marioflet reload` | Restart the Python app through Flet's watcher. |
-| `marioflet restart` | Restart the Flutter client and update the VM service URI. |
-| `marioflet focus` | Unminimize and bring the Flet client window to the front. |
-| `marioflet stop` | Stop the dev session and clean up. |
+| `python -m marioflet dev [script]` | Start the Flet server and the debug Flet client. |
+| `python -m marioflet connect` | Print the current Marionette VM service URI. |
+| `python -m marioflet reload` | Restart the Python app through Flet's watcher. |
+| `python -m marioflet restart` | Restart the Flutter client and update the VM service URI. |
+| `python -m marioflet focus` | Unminimize and bring the Flet client window to the front. |
+| `python -m marioflet stop` | Stop the dev session and clean up. |
 
 Useful `dev` options:
 
@@ -139,16 +139,17 @@ Useful `dev` options:
 - `--client-dir` — path to the Flet client Flutter project.
 - `--flutter` / `--flet` — explicit executable paths.
 - `--watch {script,dir,recursive}` — what Flet watches (default `dir`).
+- `--ignore-dirs` — extra directories to exclude from the watch, comma-separated.
 - `--no-client` — start only the Flet server.
 - `--pub` — let `flutter run` resolve packages instead of passing `--no-pub`.
 - `--startup-timeout` — seconds to wait for the Flet server.
 
 ## Development workflow
 
-- **Python changes**: `flet run` detects changes in the watched directory, kills the Python process, and starts it again. The Flutter window stays open and reconnects. `marioflet reload` triggers the same path. Python state is lost on every reload.
-- **Flet client Dart changes**: run `marioflet restart` to rebuild and relaunch the client, or run `flutter run` manually in `upstream/flet/client` if you need Flutter's hot reload. Marionette's `hot_reload` / `hot_restart` tools act on the Dart VM, not on Python, so they do not reload the Flet app.
-- **Reconnect after a client restart**: the VM service URI changes. Run `marioflet connect` again and reconnect the agent.
-- **Stop everything**: `marioflet stop`.
+- **Python changes**: `flet run` detects changes in the watched directory, kills the Python process, and starts it again. The Flutter window stays open and reconnects. `python -m marioflet reload` triggers the same path. Python state is lost on every reload.
+- **Flet client Dart changes**: run `python -m marioflet restart` to rebuild and relaunch the client, or run `flutter run` manually in `upstream/flet/client` if you need Flutter's hot reload. Marionette's `hot_reload` / `hot_restart` tools act on the Dart VM, not on Python, so they do not reload the Flet app.
+- **Reconnect after a client restart**: the VM service URI changes. Run `python -m marioflet connect` again and reconnect the agent.
+- **Stop everything**: `python -m marioflet stop`.
 
 Runtime state is written to `.marioflet/session.json` and `.marioflet/restart.request`; both are git-ignored.
 
@@ -181,14 +182,14 @@ Observed on macOS:
 
 - Unfocused but visible, or covered by another window on the same Space: lifecycle is `inactive`; taps fire callbacks and the element tree updates normally.
 - Minimized (or otherwise hidden): lifecycle becomes `hidden`; taps still fire callbacks, but the widget tree/screenshot can stay stale until the window is restored.
-- `marioflet focus` restores and focuses the Flet window; for this plain Flutter probe, use the macOS app's own process name with System Events.
+- `python -m marioflet focus` restores and focuses the Flet window; for this plain Flutter probe, use the macOS app's own process name with System Events.
 
 This confirms that the earlier stale readback is a lifecycle/frame-scheduling effect, not a Marionette interaction failure.
 
 ## Project layout
 
 ```text
-src/marioflet/cli.py                        Command-line orchestration
+src/marioflet/__main__.py                   Command-line orchestration (argsense)
 playground/click_counter.py                 Minimal Flet app used by the PoC
 test/click_counter_in_unfocused_window.dart Plain Flutter behavior probe
 pubspec.yaml / macos/                       Flutter project for the probe
@@ -207,4 +208,4 @@ Working today:
 Next:
 
 - Trim the client to a light build by removing unused extensions.
-- Optional: automatic MCP configuration from `marioflet connect`.
+- Optional: automatic MCP configuration from `python -m marioflet connect`.

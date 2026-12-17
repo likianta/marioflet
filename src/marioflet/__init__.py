@@ -1,4 +1,4 @@
 def main() -> None:
-    from marioflet.cli import main as cli_main
+    from marioflet.__main__ import main as _main
 
-    cli_main()
+    _main()

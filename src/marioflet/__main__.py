@@ -1,0 +1,741 @@
+import json as _json
+import os
+import platform
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import typing as tp
+import urllib.request
+from pathlib import Path
+
+from argsense import cli
+
+STATE_DIR = '.marioflet'
+STATE_FILE = 'session.json'
+RESTART_FILE = 'restart.request'
+DEFAULT_PORT = 8550
+
+_WATCH_MODES = ('script', 'dir', 'recursive')
+
+_VM_SERVICE_PATTERNS = (
+    re.compile(r'A Dart VM Service on .* is available at: (http://\S+)'),
+    re.compile(r'The Dart VM Service is listening on (http://\S+)'),
+)
+
+
+class MariofletError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# commands
+
+
+def dev(
+    script: str = '.',
+    port: int = DEFAULT_PORT,
+    device: str = '',
+    client_dir: str = '',
+    flutter: str = '',
+    flet: str = '',
+    watch: tp.Literal['script', 'dir', 'recursive'] = 'dir',
+    ignore_dirs: str = '',
+    client: bool = True,
+    pub: bool = False,
+    startup_timeout: int = 180,
+) -> None:
+    """
+    start the flet app and the debug flet client, then print the marionette -
+    uri.
+
+    params:
+        script: flet app script or directory (default: .; directories use -
+            main.py).
+        port (-p): flet web server port.
+        device (-d): flutter device id (default: macos, windows, or linux).
+        client_dir: path to the flet client flutter project.
+        flutter: flutter executable (default: flutter on path).
+        flet: flet executable (default: flet next to the current python).
+        watch: what `flet run` watches for python changes.
+        ignore_dirs:
+            extra directories to leave out of the watch, comma-separated. -
+            relative paths resolve against the app script directory, e.g. -
+            "--ignore-dirs data,logs".
+        client: launch the flutter client (use `--no-client` to start only -
+            the flet server).
+        pub: let `flutter run` resolve packages instead of passing --no-pub.
+        startup_timeout: seconds to wait for the flet server.
+    """
+    if watch not in _WATCH_MODES:
+        raise MariofletError(
+            f'invalid watch mode: {watch}. choose from: '
+            + ', '.join(_WATCH_MODES)
+        )
+    session = DevSession(
+        script=script,
+        port=port,
+        device=device,
+        client_dir=client_dir,
+        flutter=flutter,
+        flet=flet,
+        watch=watch,
+        ignore_dirs=ignore_dirs,
+        no_client=not client,
+        pub=pub,
+        startup_timeout=startup_timeout,
+    )
+    session.run()
+
+
+def connect(timeout: int = 30, json: bool = False) -> None:
+    """
+    print the marionette vm service uri of the running dev session.
+
+    params:
+        timeout: seconds to wait for the client uri.
+        json: print json.
+    """
+    state = _load_state()
+    deadline = time.monotonic() + timeout
+    while not state.get('vm_service_uri'):
+        if time.monotonic() >= deadline:
+            raise MariofletError(
+                'No Marionette VM service URI yet. '
+                'Is `python -m marioflet dev` running?'
+            )
+        time.sleep(0.5)
+        state = _load_state()
+
+    uri = state['vm_service_uri']
+    ws_uri = _vm_service_ws_uri(uri)
+    if json:
+        print(_json.dumps({'uri': uri, 'ws_uri': ws_uri}, indent=2))
+        return
+
+    print(f'Marionette VM service: {uri}')
+    print(f'WebSocket:             {ws_uri}')
+    print()
+    print('Use this URI with the marionette `connect` tool.')
+
+
+def reload() -> None:
+    """ask the running flet app to reload (restarts the python process)."""
+    state = _load_state()
+    script = Path(state['script'])
+    if not script.exists():
+        raise MariofletError(f'Script not found: {script}')
+    # flet run watches this file/directory and restarts the Python process.
+    # A plain utime is not enough on macOS: watchdog may not report it, so
+    # rewrite the same bytes to produce a real modify event.
+    script.write_bytes(script.read_bytes())
+    print(f'Reload requested: {script}')
+
+
+def restart() -> None:
+    """restart the flutter client of the running dev session."""
+    state = _load_state()
+    _ensure_dev_alive(state)
+    _state_dir().joinpath(RESTART_FILE).write_text('1', encoding='utf-8')
+    print('Client restart requested.')
+
+
+def focus() -> None:
+    """bring the flet client window to the front."""
+    _load_state()
+    _focus_client_window()
+
+
+def stop() -> None:
+    """stop the running dev session."""
+    state = _load_state()
+    pid = int(state.get('dev_pid', 0))
+    if pid and _pid_alive(pid):
+        os.kill(pid, signal.SIGTERM)
+        print(f'Stopped dev session (pid {pid}).')
+    else:
+        print('Dev session is not running.')
+    _clear_state()
+
+
+# ---------------------------------------------------------------------------
+# dev session
+
+
+class DevSession:
+    def __init__(
+        self,
+        *,
+        script: str,
+        port: int,
+        device: str,
+        client_dir: str,
+        flutter: str,
+        flet: str,
+        watch: str,
+        ignore_dirs: str,
+        no_client: bool,
+        pub: bool,
+        startup_timeout: int,
+    ) -> None:
+        self.script = _resolve_script(script)
+        self.port = port
+        self.device = device or _default_device()
+        self.client_dir = _find_client_dir(client_dir)
+        self.flutter = _find_executable('flutter', flutter)
+        self.flet = _find_flet(flet)
+        self.watch = watch
+        self.ignore_dirs = _resolve_ignore_dirs(ignore_dirs, self.script)
+        self.no_client = no_client
+        self.pub = pub
+        self.startup_timeout = startup_timeout
+
+        self.flet_process: subprocess.Popen[str] | None = None
+        self.client_process: subprocess.Popen[str] | None = None
+        self.client_exited = threading.Event()
+        self.vm_service_uri: str | None = None
+        self._stopping = False
+
+        if not self.no_client:
+            _check_client_instrumented(self.client_dir)
+
+    def run(self) -> None:
+        _ensure_port_free(self.port)
+        _state_dir().mkdir(parents=True, exist_ok=True)
+        _install_stop_handler()
+
+        print(f'Script:     {self.script}')
+        print(f'Client:     {self.client_dir}')
+        print(f'Device:     {self.device}')
+        print(f'Flet port:  {self.port}')
+        if self.ignore_dirs:
+            print(
+                'Ignoring:   '
+                + ', '.join(str(path) for path in self.ignore_dirs)
+            )
+        print()
+
+        try:
+            self._start_flet()
+            self._wait_for_flet()
+            if not self.no_client:
+                self._start_client()
+            self._write_state()
+            self._loop()
+        finally:
+            self._cleanup()
+
+    # -- processes
+
+    def _start_flet(self) -> None:
+        args = ['run', '-w', '-p', str(self.port)]
+        if self.watch == 'dir':
+            args.append('-d')
+        elif self.watch == 'recursive':
+            args.append('-r')
+        # Never treat our own session state or the app's runtime files as an
+        # app change; otherwise a session.json / log write can trigger an
+        # endless reload loop when those live inside the watched directory.
+        ignore_dirs = [
+            str(_state_dir()),
+            *(str(path) for path in self.ignore_dirs),
+        ]
+        args.extend(['--ignore-dirs', ','.join(ignore_dirs)])
+        args.append(str(self.script))
+
+        env = os.environ.copy()
+        # Suppresses the browser on macOS/Unix; Windows needs the stub in
+        # _flet_run_command instead.
+        env['BROWSER'] = 'true'
+        env['PYTHONUNBUFFERED'] = '1'
+        print('[flet] starting...')
+        command = _flet_run_command(self.flet, args)
+        self.flet_process = _popen(command, cwd=self.script.parent, env=env)
+        _pump_output(self.flet_process, 'flet')
+
+    def _wait_for_flet(self) -> None:
+        url = f'http://127.0.0.1:{self.port}/'
+        print(f'[flet] waiting for {url} ...')
+        deadline = time.monotonic() + self.startup_timeout
+        while time.monotonic() < deadline:
+            if (
+                self.flet_process is not None
+                and self.flet_process.poll() is not None
+            ):
+                raise MariofletError(
+                    f'flet run exited with code {self.flet_process.returncode}'
+                )
+            try:
+                with urllib.request.urlopen(url, timeout=1) as response:
+                    if response.status < 500:
+                        print('[flet] server is up')
+                        return
+            except OSError:
+                pass
+            time.sleep(0.5)
+        raise MariofletError(
+            f'Flet server did not start within {self.startup_timeout}s'
+        )
+
+    def _start_client(self) -> None:
+        command = [
+            self.flutter,
+            'run',
+            '-d',
+            self.device,
+            '-a',
+            f'http://127.0.0.1:{self.port}',
+        ]
+        if not self.pub:
+            command.append('--no-pub')
+
+        self.client_exited.clear()
+        self.vm_service_uri = None
+        print('[client] starting flutter run ...')
+        process = _popen(command, cwd=self.client_dir)
+        self.client_process = process
+        _pump_output(
+            process,
+            'client',
+            on_line=self._on_client_line,
+            on_exit=lambda: self._on_client_exit(process),
+        )
+
+    def _restart_client(self) -> None:
+        print('[client] restarting ...')
+        self._stop_client()
+        self._start_client()
+        self._write_state()
+
+    def _stop_client(self) -> None:
+        process = self.client_process
+        if process is None:
+            return
+        self.client_process = None
+        _terminate(process)
+        self.client_exited.clear()
+
+    def _on_client_exit(self, process: subprocess.Popen[str]) -> None:
+        # Ignore the exit of a client that a restart already replaced.
+        if self.client_process is process:
+            self.client_exited.set()
+
+    def _on_client_line(self, line: str) -> None:
+        for pattern in _VM_SERVICE_PATTERNS:
+            match = pattern.search(line)
+            if match:
+                self.vm_service_uri = match.group(1)
+                self._write_state()
+                print()
+                print(
+                    f'[marioflet] Marionette VM service: {self.vm_service_uri}'
+                )
+                print(
+                    '[marioflet] Run `python -m marioflet connect` for the '
+                    'WebSocket form.'
+                )
+                print()
+                return
+
+    # -- loop
+
+    def _loop(self) -> None:
+        restart_file = _state_dir().joinpath(RESTART_FILE)
+        while True:
+            if restart_file.exists():
+                restart_file.unlink(missing_ok=True)
+                if not self.no_client:
+                    self._restart_client()
+            if self.no_client:
+                if (
+                    self.flet_process is not None
+                    and self.flet_process.poll() is not None
+                ):
+                    break
+            elif self.client_exited.is_set():
+                print('[client] flutter run exited; stopping dev session')
+                break
+            time.sleep(0.5)
+
+    def _cleanup(self) -> None:
+        if self._stopping:
+            return
+        self._stopping = True
+        print('[marioflet] shutting down ...')
+        self._stop_client()
+        if self.flet_process is not None:
+            _terminate(self.flet_process)
+            self.flet_process = None
+        _clear_state()
+
+    # -- state
+
+    def _write_state(self) -> None:
+        state = {
+            'dev_pid': os.getpid(),
+            'script': str(self.script),
+            'port': self.port,
+            'device': self.device,
+            'client_dir': str(self.client_dir),
+            'vm_service_uri': self.vm_service_uri,
+            'flet_pid': self.flet_process.pid if self.flet_process else None,
+            'client_pid': (
+                self.client_process.pid if self.client_process else None
+            ),
+            'started_at': time.time(),
+        }
+        _save_state(state)
+
+
+# ---------------------------------------------------------------------------
+# helpers
+
+
+def _focus_client_window() -> None:
+    system = platform.system()
+    if system == 'Darwin':
+        script = """
+tell application "System Events"
+  tell process "Flet"
+    try
+      set value of attribute "AXMinimized" of window 1 to false
+    end try
+    set frontmost to true
+  end tell
+end tell
+"""
+        result = subprocess.run(
+            ['osascript', '-e', script],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            # The client may not be named "Flet" when an app is packaged.
+            result = subprocess.run(
+                ['osascript', '-e', 'tell application "Flet" to activate'],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout).strip()
+            raise MariofletError(
+                'Could not focus the Flet window'
+                + (f': {detail}' if detail else '.')
+            )
+        print('Focused the Flet window.')
+        return
+
+    if system == 'Windows':
+        result = subprocess.run(
+            [
+                'powershell',
+                '-NoProfile',
+                '-Command',
+                "(New-Object -ComObject WScript.Shell).AppActivate('Flet')",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise MariofletError('Could not focus the Flet window.')
+        print('Focused the Flet window.')
+        return
+
+    raise MariofletError(
+        f'`python -m marioflet focus` is not implemented on {system} yet.'
+    )
+
+
+def _resolve_script(script: str) -> Path:
+    path = Path(script).expanduser()
+    if not path.is_absolute():
+        path = Path.cwd().joinpath(path)
+    path = path.resolve()
+    if path.is_dir():
+        path = path.joinpath('main.py')
+    if not path.exists():
+        raise MariofletError(f'Script not found: {path}')
+    return path
+
+
+def _resolve_ignore_dirs(raw: str, script: Path) -> list[Path]:
+    """Resolves `--ignore-dirs` entries, relative to the app, like flet run."""
+    dirs: list[Path] = []
+    for chunk in raw.split(','):
+        name = chunk.strip()
+        if not name:
+            continue
+        path = Path(name).expanduser()
+        if not path.is_absolute():
+            path = script.parent.joinpath(path)
+        dirs.append(path.resolve())
+    return dirs
+
+
+def _default_device() -> str:
+    system = platform.system()
+    if system == 'Darwin':
+        return 'macos'
+    if system == 'Windows':
+        return 'windows'
+    return 'linux'
+
+
+def _find_client_dir(explicit: str) -> Path:
+    candidates = []
+    if explicit:
+        candidates.append(Path(explicit))
+    if os.environ.get('MARIOFLET_CLIENT_DIR'):
+        candidates.append(Path(os.environ['MARIOFLET_CLIENT_DIR']))
+    candidates.append(Path.cwd().joinpath('upstream', 'flet', 'client'))
+
+    for candidate in candidates:
+        candidate = candidate.expanduser().resolve()
+        if candidate.joinpath('pubspec.yaml').is_file():
+            return candidate
+    raise MariofletError(
+        'Flet client project not found. Pass --client-dir or set '
+        'MARIOFLET_CLIENT_DIR.'
+    )
+
+
+def _check_client_instrumented(client_dir: Path) -> None:
+    pubspec = client_dir.joinpath('pubspec.yaml')
+    text = pubspec.read_text(encoding='utf-8')
+    if 'marionette_flutter' not in text:
+        raise MariofletError(
+            f'The Flet client at {client_dir} is not instrumented with '
+            'marionette_flutter.'
+        )
+
+
+def _find_executable(name: str, explicit: str) -> str:
+    candidate = explicit or shutil.which(name)
+    if not candidate:
+        raise MariofletError(f'`{name}` not found on PATH.')
+    return candidate
+
+
+def _find_flet(explicit: str) -> str:
+    if explicit:
+        return explicit
+    candidate = Path(sys.executable).with_name('flet')
+    if candidate.is_file():
+        return str(candidate)
+    found = shutil.which('flet')
+    if not found:
+        raise MariofletError(
+            '`flet` not found. Install flet-cli in the current environment.'
+        )
+    return found
+
+
+# `flet run --web` opens the app in the default browser through
+# `webbrowser.open()`. `BROWSER=true` only suppresses that where a Unix `true`
+# binary exists: Python 3.14's GenericBrowser starts the value without a shell,
+# so on Windows `true` is a missing executable and `webbrowser` falls back to
+# the real default browser. Stub the module inside the flet-cli process when it
+# runs in this environment.
+_FLET_RUN_BOOTSTRAP = (
+    'import webbrowser;'
+    'webbrowser.open = webbrowser.open_new = webbrowser.open_new_tab = '
+    'lambda *args, **kwargs: True;'
+    'from flet.cli import main;'
+    'main()'
+)
+
+
+def _flet_run_command(flet: str, args: list[str]) -> list[str]:
+    # Run flet-cli in the interpreter that owns the `flet` launcher, so the
+    # webbrowser stub lands in the process that would open the browser.
+    python = Path(flet).with_name('python.exe' if os.name == 'nt' else 'python')
+    if os.name == 'nt' and python.is_file():
+        return [str(python), '-c', _FLET_RUN_BOOTSTRAP, *args]
+    return [flet, *args]
+
+
+def _ensure_port_free(port: int) -> None:
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(('127.0.0.1', port))
+        except OSError as exc:
+            raise MariofletError(
+                f'Port {port} is already in use. Stop the existing app or '
+                'choose another port.'
+            ) from exc
+
+
+def _popen(
+    command: list[str], *, cwd: Path, env: dict[str, str] | None = None
+) -> subprocess.Popen[str]:
+    kwargs: dict[str, tp.Any] = {
+        'cwd': str(cwd),
+        'env': env,
+        'stdout': subprocess.PIPE,
+        'stderr': subprocess.STDOUT,
+        'text': True,
+        'bufsize': 1,
+    }
+    if os.name == 'nt':
+        kwargs['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs['start_new_session'] = True
+    return subprocess.Popen(command, **kwargs)
+
+
+def _pump_output(
+    process: subprocess.Popen[str],
+    label: str,
+    *,
+    on_line: tp.Callable[[str], None] | None = None,
+    on_exit: tp.Callable[[], None] | None = None,
+) -> None:
+    def worker() -> None:
+        assert process.stdout is not None
+        for line in process.stdout:
+            text = line.rstrip('\n')
+            print(f'[{label}] {text}', flush=True)
+            if on_line is not None:
+                on_line(text)
+        process.wait()
+        if on_exit is not None:
+            on_exit()
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+def _terminate(process: subprocess.Popen[str]) -> None:
+    if process.poll() is not None:
+        return
+    try:
+        if os.name == 'nt':
+            subprocess.run(
+                ['taskkill', '/PID', str(process.pid), '/T', '/F'],
+                capture_output=True,
+                check=False,
+            )
+        else:
+            os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+    except ProcessLookupError, PermissionError:
+        pass
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+
+
+def _install_stop_handler() -> None:
+    def handler(_signum: int, _frame: tp.Any) -> None:
+        raise KeyboardInterrupt
+
+    try:
+        signal.signal(signal.SIGTERM, handler)
+    except ValueError, AttributeError:
+        pass
+
+
+def _default_state_dir() -> Path:
+    override = os.environ.get('MARIOFLET_STATE_DIR')
+    if override:
+        return Path(override).expanduser().resolve()
+    return Path.cwd().joinpath(STATE_DIR)
+
+
+def _state_dir() -> Path:
+    return _default_state_dir()
+
+
+def _state_file() -> Path:
+    return _state_dir().joinpath(STATE_FILE)
+
+
+def _save_state(state: dict[str, tp.Any]) -> None:
+    _state_dir().mkdir(parents=True, exist_ok=True)
+    path = _state_file()
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(_json.dumps(state, indent=2), encoding='utf-8')
+    os.replace(tmp, path)
+
+
+def _load_state() -> dict[str, tp.Any]:
+    path = _state_file()
+    if not path.is_file():
+        raise MariofletError(
+            'No dev session found. Start one with `python -m marioflet dev`.'
+        )
+    return _json.loads(path.read_text(encoding='utf-8'))
+
+
+def _clear_state() -> None:
+    _state_file().unlink(missing_ok=True)
+    _state_dir().joinpath(RESTART_FILE).unlink(missing_ok=True)
+
+
+def _pid_alive(pid: int) -> bool:
+    if os.name == 'nt':
+        # os.kill(pid, 0) is not a liveness probe on Windows: it fails with
+        # WinError 87 for live processes, which made `stop` and `restart`
+        # report "not running". Query the process handle instead.
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(
+            0x1000, False, pid
+        )  # QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            exit_code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return False
+            return exit_code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def _ensure_dev_alive(state: dict[str, tp.Any]) -> None:
+    pid = int(state.get('dev_pid', 0))
+    if not pid or not _pid_alive(pid):
+        raise MariofletError('Dev session is not running.')
+
+
+def _vm_service_ws_uri(uri: str) -> str:
+    from urllib.parse import urlparse
+
+    parsed = urlparse(uri)
+    path = parsed.path.rstrip('/')
+    return f'ws://{parsed.netloc}{path}/ws'
+
+
+# ---------------------------------------------------------------------------
+# entrance
+
+
+def main() -> None:
+    try:
+        cli.run((dev, connect, reload, restart, focus, stop))
+    except MariofletError as exc:
+        print(f'marioflet: {exc}', file=sys.stderr)
+        raise SystemExit(1) from exc
+    except KeyboardInterrupt:
+        print()
+
+
+if __name__ == '__main__':
+    # python -m marioflet -h
+    # python -m marioflet dev -h
+    main()

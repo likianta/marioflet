@@ -1,22 +1,78 @@
 [project]
 name = "marioflet"
-version = "0.1.0a0"
-description = "Flet plus marionette controls."
+version = "0.1.0a1"
+description = "Flet + marionette."
+authors = [{ name = "Likianta", email = "likianta@foxmail.com" }]
 readme = "README.md"
-authors = [
-    { name = "Likianta Me", email = "likianta@foxmail.com" }
-]
 requires-python = ">=3.14"
 dependencies = [
+    "argsense>=3.1.2",
     "flet>=1.1.4",
     "flet-cli>=1.1.4",
     "flet-web>=1.1.4",
     "lk-utils>=3.8.5",
 ]
 
-[project.scripts]
-marioflet = "marioflet:main"
-
 [build-system]
-requires = ["uv_build>=0.13.7,<0.14.0"]
-build-backend = "uv_build"
+build-backend = "hatchling.build"
+requires = ["hatchling"]
+
+[dependency-groups]
+dev = []
+
+# [project.optional-dependencies]
+# ...
+
+# [project.scripts]
+# ...
+
+# [project.urls]
+# homepage = "https://github.com/likianta/marioflet"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/marioflet"]
+
+[tool.ruff]
+line-length = 80
+
+[tool.ruff.format]
+quote-style = "single"
+skip-magic-trailing-comma = true
+
+[tool.ruff.lint]
+# extend-select = ["E501"]  # line too long
+# extend-select = ["I001", "E501"]
+ignore = ["ISC004", "UP032"]
+
+[tool.ruff.lint.isort]
+force-single-line = true
+relative-imports-order = "closest-to-furthest"
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+
+[tool.ruff.lint.pycodestyle]
+max-line-length = 83
+
+# [tool.ty.environment]
+# extra-paths = ["./lib"]
+
+[tool.uv]
+prerelease = "allow"
+
+[[tool.uv.index]]
+name = "tsinghua"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple/"
+default = true
+
+[[tool.uv.index]]
+name = "likianta"
+url = "http://localhost:2131/"
+explicit = true
+
+[tool.uv.sources]
+# argsense = { index = "likianta" }
+# lk-utils = { index = "likianta" }
+# neoprint = { index = "likianta" }
+# streamlit-canary = { index = "likianta" }
+# ...
