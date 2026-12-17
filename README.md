@@ -25,11 +25,11 @@ Current status: a working proof of concept on macOS and Windows, with a click-co
 ```text
 python -m marioflet dev
 ├─ flet run ...            Python app + hot reload, served on port 8550
-└─ flutter run ...         Instrumented debug Flet client
+└─ marioflet_debug.exe     Prebuilt instrumented debug Flet client (bin/<version>/)
       └─ VM service URI ──> marionette_mcp ──> AI agent
 ```
 
-The stock Flet desktop client is a release build, so it has no VM service and cannot be driven by Marionette. Marioflet therefore runs a debug build of Flet's own Flutter client (`upstream/flet/client`) with `marionette_flutter` compiled in.
+The stock Flet desktop client is a release build, so it has no VM service and cannot be driven by Marionette. Marioflet therefore runs a debug build of Flet's own Flutter client (`upstream/flet/client`) with `marionette_flutter` compiled in. The debug client is built once with `python -m marioflet build` and then launched directly on each `dev`/`restart`.
 
 Flet 1.x renders its controls with the standalone `material_ui` / `cupertino_ui` packages. Marionette needs the companion packages `marionette_material` and `marionette_cupertino` to recognize those widgets. The Python app itself does not need any Marionette-specific code.
 
@@ -68,7 +68,17 @@ It covers the `pubspec.yaml` dependencies, the `MarionetteBinding` initializatio
 
 The result is a debug Flet client with `marionette_flutter`, `marionette_material`, and `marionette_cupertino`.
 
-### 3. Register the Marionette MCP server
+### 3. Build the debug binary
+
+Build the debug client into a reusable binary:
+
+```bash
+uv run python -m marioflet build -o bin
+```
+
+This installs `bin/<version>/marioflet_debug.exe` along with the runtime DLLs and `data/` directory it needs. Without `-o`, the output root defaults to `~/.marioflet`, so the binary lands in `~/.marioflet/<version>/marioflet_debug.exe`. `dev` requires this binary and exits with an error if it is missing. To point `dev` elsewhere, pass `-b <exe or dir>` or set `MARIOFLET_DEBUG_BINARY` (accepts the exe or the directory containing it, e.g. `bin/<version>`).
+
+### 4. Register the Marionette MCP server
 
 Install the bridge once:
 
@@ -80,19 +90,23 @@ Then add `marionette_mcp` as a stdio MCP server in your AI client. `marionette_m
 
 ## Usage
 
-Start a dev session:
+Build the debug binary once (see Setup), then start a dev session:
 
 ```bash
-uv run python -m marioflet dev playground/click_counter.py
+uv run python -m marioflet build -o bin
+uv run python -m marioflet dev -b bin/<version> playground/click_counter.py
 ```
+
+If the binary was built to the default `~/.marioflet/<version>/marioflet_debug.exe`, `-b` can be omitted.
 
 What `dev` does:
 
-1. Starts `flet run -w -p 8550 -d`, with browser opening suppressed: `BROWSER=true` on macOS, and a stubbed `webbrowser` inside flet-cli on Windows, where `BROWSER=true` only falls back to the real browser (Python 3.14 runs the value without a shell).
-2. Waits until `http://127.0.0.1:8550` is reachable.
-3. Starts the debug Flet client with `flutter run -d <device> -a http://127.0.0.1:8550` (device defaults to `macos`, `windows`, or `linux`).
-4. Parses the VM service URI from the client output and stores it in `.marioflet/session.json`.
-5. Prints the URI when it becomes available.
+1. Resolves the prebuilt debug binary from `-b` (exe or directory), then `MARIOFLET_DEBUG_BINARY` (exe or directory), then `~/.marioflet/<version>/marioflet_debug.exe`, and exits with an error if it is missing.
+2. Starts `flet run -w -p 8550 -d`, with browser opening suppressed: `BROWSER=true` on macOS, and a stubbed `webbrowser` inside flet-cli on Windows, where `BROWSER=true` only falls back to the real browser (Python 3.14 runs the value without a shell).
+3. Waits until `http://127.0.0.1:8550` is reachable.
+4. Launches the debug binary directly with `FLUTTER_ENGINE_SWITCH_*` enabling the VM service, passing `http://127.0.0.1:8550` as its argument.
+5. Parses the VM service URI from the client output and stores it in `.marioflet/session.json`.
+6. Prints the URI when it becomes available.
 
 In another terminal, print the connection details:
 
@@ -125,29 +139,37 @@ ft.FilledButton("Increment", key="counter_button", on_click=increment)
 
 | Command | Description |
 | --- | --- |
-| `python -m marioflet dev [script]` | Start the Flet server and the debug Flet client. |
+| `python -m marioflet build [-o DIR]` | Build the debug Flet client into a reusable binary. |
+| `python -m marioflet dev [script]` | Start the Flet server and the prebuilt debug Flet client. |
 | `python -m marioflet connect` | Print the current Marionette VM service URI. |
 | `python -m marioflet reload` | Restart the Python app through Flet's watcher. |
-| `python -m marioflet restart` | Restart the Flutter client and update the VM service URI. |
+| `python -m marioflet restart` | Relaunch the debug Flet client and update the VM service URI. |
 | `python -m marioflet focus` | Unminimize and bring the Flet client window to the front. |
 | `python -m marioflet stop` | Stop the dev session and clean up. |
+
+Useful `build` options:
+
+- `-o, --output` — output root directory; installs `<output>/<version>/marioflet_debug.exe` (default: `~/.marioflet`).
+- `--client-dir` — path to the Flet client Flutter project.
+- `--flutter` — explicit Flutter executable path.
+- `--pub` — let `flutter build` resolve packages instead of passing `--no-pub`.
 
 Useful `dev` options:
 
 - `-p, --port` — Flet server port (default `8550`).
 - `-d, --device` — Flutter device (default `macos`, `windows`, or `linux`).
-- `--client-dir` — path to the Flet client Flutter project.
-- `--flutter` / `--flet` — explicit executable paths.
+- `-b, --client-binary-path` — debug client exe or its directory.
 - `--watch {script,dir,recursive}` — what Flet watches (default `dir`).
 - `--ignore-dirs` — extra directories to exclude from the watch, comma-separated.
 - `--no-client` — start only the Flet server.
-- `--pub` — let `flutter run` resolve packages instead of passing `--no-pub`.
 - `--startup-timeout` — seconds to wait for the Flet server.
+
+`dev` resolves its debug binary in this order: `-b/--client-binary-path`, then `MARIOFLET_DEBUG_BINARY` (each accepts the exe or the directory containing `marioflet_debug.exe`), then `~/.marioflet/<version>/marioflet_debug.exe`.
 
 ## Development workflow
 
 - **Python changes**: `flet run` detects changes in the watched directory, kills the Python process, and starts it again. The Flutter window stays open and reconnects. `python -m marioflet reload` triggers the same path. Python state is lost on every reload.
-- **Flet client Dart changes**: run `python -m marioflet restart` to rebuild and relaunch the client, or run `flutter run` manually in `upstream/flet/client` if you need Flutter's hot reload. Marionette's `hot_reload` / `hot_restart` tools act on the Dart VM, not on Python, so they do not reload the Flet app.
+- **Flet client Dart changes**: rebuild the debug binary with `python -m marioflet build -o bin`, then run `python -m marioflet stop` and start a new dev session (or restart after rebuilding). `flutter run` hot reload/restart is not used; the client is launched directly from the prebuilt binary.
 - **Reconnect after a client restart**: the VM service URI changes. Run `python -m marioflet connect` again and reconnect the agent.
 - **Stop everything**: `python -m marioflet stop`.
 

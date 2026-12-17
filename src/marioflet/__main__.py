@@ -1,3 +1,4 @@
+import importlib.metadata
 import json as _json
 import os
 import platform
@@ -18,12 +19,19 @@ STATE_DIR = '.marioflet'
 STATE_FILE = 'session.json'
 RESTART_FILE = 'restart.request'
 DEFAULT_PORT = 8550
+DEBUG_BINARY_ENV = 'MARIOFLET_DEBUG_BINARY'
 
 _WATCH_MODES = ('script', 'dir', 'recursive')
 
+_ENGINE_SWITCHES = (
+    'enable-dart-profiling=true',
+    'enable-checked-mode=true',
+    'verify-entry-points=true',
+)
+
 _VM_SERVICE_PATTERNS = (
     re.compile(r'A Dart VM Service on .* is available at: (http://\S+)'),
-    re.compile(r'The Dart VM Service is listening on (http://\S+)'),
+    re.compile(r'The Dart VM [Ss]ervice is listening on (http://\S+)'),
 )
 
 
@@ -39,35 +47,33 @@ def dev(
     script: str = '.',
     port: int = DEFAULT_PORT,
     device: str = '',
-    client_dir: str = '',
-    flutter: str = '',
-    flet: str = '',
     watch: tp.Literal['script', 'dir', 'recursive'] = 'dir',
     ignore_dirs: str = '',
     client: bool = True,
-    pub: bool = False,
+    client_binary_path: str = '',
     startup_timeout: int = 180,
 ) -> None:
     """
-    start the flet app and the debug flet client, then print the marionette -
-    uri.
+    start the flet app and the prebuilt debug flet client, then print the
+    marionette uri.
 
     params:
         script: flet app script or directory (default: .; directories use -
             main.py).
         port (-p): flet web server port.
         device (-d): flutter device id (default: macos, windows, or linux).
-        client_dir: path to the flet client flutter project.
-        flutter: flutter executable (default: flutter on path).
-        flet: flet executable (default: flet next to the current python).
-        watch: what `flet run` watches for python changes.
+        watch (-w): what `flet run` watches for python changes.
         ignore_dirs:
             extra directories to leave out of the watch, comma-separated. -
             relative paths resolve against the app script directory, e.g. -
             "--ignore-dirs data,logs".
-        client: launch the flutter client (use `--no-client` to start only -
-            the flet server).
-        pub: let `flutter run` resolve packages instead of passing --no-pub.
+        client (-c):
+            launch the debug client (use `--no-client` to start only the -
+            flet server).
+        client_binary_path (-b):
+            path to the debug client exe, or the directory containing it. -
+            defaults to MARIOFLET_DEBUG_BINARY, then -
+            ~/.marioflet/<version>/marioflet_debug.exe.
         startup_timeout: seconds to wait for the flet server.
     """
     if watch not in _WATCH_MODES:
@@ -75,20 +81,65 @@ def dev(
             f'invalid watch mode: {watch}. choose from: '
             + ', '.join(_WATCH_MODES)
         )
+    debug_binary = (
+        _resolve_debug_binary(client_binary_path) if client else None
+    )
     session = DevSession(
         script=script,
         port=port,
         device=device,
-        client_dir=client_dir,
-        flutter=flutter,
-        flet=flet,
+        debug_binary=debug_binary,
+        flet='',
         watch=watch,
         ignore_dirs=ignore_dirs,
         no_client=not client,
-        pub=pub,
         startup_timeout=startup_timeout,
     )
     session.run()
+
+
+def build(
+    output: str = '',
+    client_dir: str = '',
+    flutter: str = '',
+    pub: bool = False,
+) -> None:
+    """
+    build the instrumented debug flet client and install it as a reusable
+    binary under <output>/<version>/marioflet_debug.exe.
+
+    params:
+        output (-o): output root directory (default: ~/.marioflet).
+        client_dir: path to the flet client flutter project.
+        flutter: flutter executable (default: flutter on path).
+        pub: let `flutter build` resolve packages instead of passing --no-pub.
+    """
+    if os.name != 'nt':
+        raise MariofletError('`build` is currently supported on Windows only.')
+    client_path = _find_client_dir(client_dir)
+    _check_client_instrumented(client_path)
+    flutter_exe = _find_executable('flutter', flutter)
+    target_exe = _resolve_build_output(output)
+
+    command = [flutter_exe, 'build', 'windows', '--debug']
+    if not pub:
+        command.append('--no-pub')
+    print(f'[build] running in {client_path} ...')
+    result = subprocess.run(command, check=False, cwd=client_path)
+    if result.returncode != 0:
+        raise MariofletError(
+            f'`flutter build` exited with code {result.returncode}'
+        )
+
+    source_dir = client_path.joinpath(
+        'build', 'windows', 'x64', 'runner', 'Debug'
+    )
+    if not source_dir.joinpath('flet.exe').is_file():
+        raise MariofletError(
+            f'Built debug client not found in {source_dir}'
+        )
+    _install_debug_binary(source_dir, target_exe)
+    print(f'Debug binary ready: {target_exe}')
 
 
 def connect(timeout: int = 30, json: bool = False) -> None:
@@ -172,25 +223,21 @@ class DevSession:
         script: str,
         port: int,
         device: str,
-        client_dir: str,
-        flutter: str,
+        debug_binary: Path | None,
         flet: str,
         watch: str,
         ignore_dirs: str,
         no_client: bool,
-        pub: bool,
         startup_timeout: int,
     ) -> None:
         self.script = _resolve_script(script)
         self.port = port
         self.device = device or _default_device()
-        self.client_dir = _find_client_dir(client_dir)
-        self.flutter = _find_executable('flutter', flutter)
+        self.debug_binary = debug_binary
         self.flet = _find_flet(flet)
         self.watch = watch
         self.ignore_dirs = _resolve_ignore_dirs(ignore_dirs, self.script)
         self.no_client = no_client
-        self.pub = pub
         self.startup_timeout = startup_timeout
 
         self.flet_process: subprocess.Popen[str] | None = None
@@ -199,16 +246,14 @@ class DevSession:
         self.vm_service_uri: str | None = None
         self._stopping = False
 
-        if not self.no_client:
-            _check_client_instrumented(self.client_dir)
-
     def run(self) -> None:
         _ensure_port_free(self.port)
         _state_dir().mkdir(parents=True, exist_ok=True)
         _install_stop_handler()
 
         print(f'Script:     {self.script}')
-        print(f'Client:     {self.client_dir}')
+        if not self.no_client:
+            print(f'Client:     {self.debug_binary}')
         print(f'Device:     {self.device}')
         print(f'Flet port:  {self.port}')
         if self.ignore_dirs:
@@ -281,21 +326,24 @@ class DevSession:
         )
 
     def _start_client(self) -> None:
+        assert self.debug_binary is not None
+        env = os.environ.copy()
+        env['FLUTTER_ENGINE_SWITCHES'] = str(len(_ENGINE_SWITCHES))
+        for index, switch in enumerate(_ENGINE_SWITCHES, 1):
+            env[f'FLUTTER_ENGINE_SWITCH_{index}'] = switch
         command = [
-            self.flutter,
-            'run',
-            '-d',
-            self.device,
-            '-a',
+            str(self.debug_binary),
             f'http://127.0.0.1:{self.port}',
         ]
-        if not self.pub:
-            command.append('--no-pub')
 
         self.client_exited.clear()
         self.vm_service_uri = None
-        print('[client] starting flutter run ...')
-        process = _popen(command, cwd=self.client_dir)
+        print(f'[client] starting {self.debug_binary.name} ...')
+        process = _popen(
+            command,
+            cwd=self.debug_binary.parent,
+            env=env,
+        )
         self.client_process = process
         _pump_output(
             process,
@@ -356,7 +404,7 @@ class DevSession:
                 ):
                     break
             elif self.client_exited.is_set():
-                print('[client] flutter run exited; stopping dev session')
+                print('[client] debug client exited; stopping dev session')
                 break
             time.sleep(0.5)
 
@@ -379,7 +427,9 @@ class DevSession:
             'script': str(self.script),
             'port': self.port,
             'device': self.device,
-            'client_dir': str(self.client_dir),
+            'debug_binary': (
+                str(self.debug_binary) if self.debug_binary else None
+            ),
             'vm_service_uri': self.vm_service_uri,
             'flet_pid': self.flet_process.pid if self.flet_process else None,
             'client_pid': (
@@ -450,6 +500,99 @@ end tell
     raise MariofletError(
         f'`python -m marioflet focus` is not implemented on {system} yet.'
     )
+
+
+def _version() -> str:
+    try:
+        return importlib.metadata.version('marioflet')
+    except importlib.metadata.PackageNotFoundError:
+        return '0.0.0'
+
+
+def _debug_binary_filename() -> str:
+    suffix = '.exe' if os.name == 'nt' else ''
+    return f'marioflet_debug{suffix}'
+
+
+def _default_binary_dir() -> Path:
+    return Path.home().joinpath('.marioflet', _version())
+
+
+def _default_binary_path() -> Path:
+    return _default_binary_dir().joinpath(_debug_binary_filename())
+
+
+def _resolve_build_output(output: str) -> Path:
+    if not output:
+        target_dir = _default_binary_dir()
+    else:
+        path = Path(output).expanduser()
+        if not path.is_absolute():
+            path = Path.cwd().joinpath(path)
+        path = path.resolve()
+        if path.suffix.lower() == '.exe' or (
+            path.exists() and path.is_file()
+        ):
+            return path
+        target_dir = path.joinpath(_version())
+    return target_dir.joinpath(_debug_binary_filename())
+
+
+def _resolve_debug_binary(client_binary_path: str = '') -> Path:
+    filename = _debug_binary_filename()
+    raw = (client_binary_path or '').strip()
+    source = '-b/--client-binary-path'
+    if not raw:
+        raw = os.environ.get(DEBUG_BINARY_ENV, '').strip()
+        source = DEBUG_BINARY_ENV
+    if raw:
+        path = Path(raw).expanduser()
+        if not path.is_absolute():
+            path = Path.cwd().joinpath(path)
+        path = path.resolve()
+        if path.is_dir():
+            candidate = path.joinpath(filename)
+            if candidate.is_file():
+                return candidate
+            raise MariofletError(
+                f'Debug binary not found in {path}: expected {filename} '
+                f'(from {source}).'
+            )
+        if path.is_file():
+            return path
+        raise MariofletError(
+            f'Debug binary not found: {path} (from {source}).'
+        )
+    candidate = _default_binary_path()
+    if candidate.is_file():
+        return candidate
+    raise MariofletError(
+        f'Debug binary not found: {candidate}. '
+        'Build it first with `python -m marioflet build`, or pass '
+        f'-b <exe or dir> / set {DEBUG_BINARY_ENV}.'
+    )
+
+
+def _install_debug_binary(source_dir: Path, target_exe: Path) -> None:
+    target_dir = target_exe.parent
+    target_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        shutil.copy2(source_dir.joinpath('flet.exe'), target_exe)
+        for item in source_dir.iterdir():
+            if item.name in ('flet.exe', 'flet.pdb'):
+                continue
+            dest = target_dir.joinpath(item.name)
+            if item.is_dir():
+                if dest.exists():
+                    shutil.rmtree(dest)
+                shutil.copytree(item, dest)
+            else:
+                shutil.copy2(item, dest)
+    except OSError as exc:
+        raise MariofletError(
+            f'Could not install debug binary to {target_exe} '
+            f'(is an existing instance still running?): {exc}'
+        ) from exc
 
 
 def _resolve_script(script: str) -> Path:
@@ -741,7 +884,7 @@ def _vm_service_ws_uri(uri: str) -> str:
 
 def main() -> None:
     try:
-        cli.run((dev, connect, reload, restart, focus, stop))
+        cli.run((dev, build, connect, reload, restart, focus, stop))
     except MariofletError as exc:
         print(f'marioflet: {exc}', file=sys.stderr)
         raise SystemExit(1) from exc
