@@ -494,14 +494,28 @@ def _find_client_dir(explicit: str) -> Path:
     if os.environ.get('MARIOFLET_CLIENT_DIR'):
         candidates.append(Path(os.environ['MARIOFLET_CLIENT_DIR']))
     candidates.append(Path.cwd().joinpath('upstream', 'flet', 'client'))
+    # Started from another project: cwd has no `upstream`, but the checkout
+    # this module was imported from does. `resolve()` matters here - the
+    # package is often linked into another project (e.g. `lib/marioflet`), and
+    # only the real path leads back to `upstream/flet/client`. A wheel install
+    # has no `upstream` next to it, so this only ever adds one candidate.
+    candidates.append(
+        Path(__file__).resolve().parents[2].joinpath(
+            'upstream', 'flet', 'client'
+        )
+    )
 
+    tried = []
     for candidate in candidates:
-        candidate = candidate.expanduser().resolve()
-        if candidate.joinpath('pubspec.yaml').is_file():
-            return candidate
+        path = candidate.expanduser().resolve()
+        tried.append(str(path))
+        if path.joinpath('pubspec.yaml').is_file():
+            return path
     raise MariofletError(
-        'Flet client project not found. Pass --client-dir or set '
-        'MARIOFLET_CLIENT_DIR.'
+        'Flet client project not found. Pass --client-dir, set '
+        'MARIOFLET_CLIENT_DIR, or run this command inside the marioflet '
+        'repository. Tried:\n'
+        + '\n'.join(f'  - {path}' for path in tried)
     )
 
 
