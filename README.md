@@ -14,11 +14,11 @@ Marioflet combines the two:
 
 The target user is a Python full-stack developer building small desktop tools for personal use. The current scope is deliberately narrow:
 
-- Desktop only. macOS is tested first; Windows is planned.
+- Desktop only. macOS and Windows are both tested.
 - No end-user packaging, installers, signing, or asset-path lookup.
 - Debug/dev builds only. Marionette is not shipped in release builds.
 
-Current status: a working proof of concept on macOS with a click-counter app and an end-to-end reload/restart/connect loop.
+Current status: a working proof of concept on macOS and Windows, with a click-counter app and an end-to-end reload/restart/connect loop.
 
 ## How it works
 
@@ -35,10 +35,10 @@ Flet 1.x renders its controls with the standalone `material_ui` / `cupertino_ui`
 
 ## Requirements
 
-- macOS (tested) or Windows (planned)
+- macOS or Windows (both tested)
 - Python 3.14+
 - [uv](https://docs.astral.sh/uv/)
-- Flutter SDK (the PoC used 3.50.1; Flet's checkout pins 3.47.9 in `.fvmrc`)
+- Flutter SDK (the PoC used 3.50.1; the local Flet checkout's `.fvmrc` was bumped to 3.50.1 to match)
 - Xcode and CocoaPods for the macOS client build
 - Windows: Visual Studio 2022 with Desktop development with C++ and a Windows 10/11 SDK
 - `marionette_mcp` 1.0.0, registered as an MCP server in your AI client
@@ -54,7 +54,7 @@ cd marioflet
 uv sync
 ```
 
-The first `marioflet dev` may let `flet run` provision `flet-cli` / `flet-web`; this can take a little while.
+`flet-cli` and `flet-web` are declared dependencies, so `uv sync` already provides everything `flet run` needs; nothing is provisioned on first launch.
 
 ### 2. Prepare the Flet client
 
@@ -88,9 +88,9 @@ uv run marioflet dev playground/click_counter.py
 
 What `dev` does:
 
-1. Starts `flet run -w -p 8550 -d` with `BROWSER=true`, so no browser opens.
+1. Starts `flet run -w -p 8550 -d`, with browser opening suppressed: `BROWSER=true` on macOS, and a stubbed `webbrowser` inside flet-cli on Windows, where `BROWSER=true` only falls back to the real browser (Python 3.14 runs the value without a shell).
 2. Waits until `http://127.0.0.1:8550` is reachable.
-3. Starts the debug Flet client with `flutter run -d macos -a http://127.0.0.1:8550`.
+3. Starts the debug Flet client with `flutter run -d <device> -a http://127.0.0.1:8550` (device defaults to `macos`, `windows`, or `linux`).
 4. Parses the VM service URI from the client output and stores it in `.marioflet/session.json`.
 5. Prints the URI when it becomes available.
 
@@ -162,7 +162,7 @@ Runtime state is written to `.marioflet/session.json` and `.marioflet/restart.re
 - **No video/media.** `flet_video` is removed to avoid `media_kit` / `libmpv` downloads. `flet_audio` is still present; remove it too if you only build small tools.
 - **Flet's hot reload is a process restart.** It is fast, but it does not preserve Python state. Flutter's state-preserving hot reload is only available for Dart code run through `flutter run`.
 - **Version coupling.** `marionette_mcp` and `marionette_flutter` must match. Flet's `material_ui` version can change when a different Flutter SDK resolves packages; pin versions if reproducibility matters.
-- **Windows is not tested yet.** The CLI defaults to the `windows` device on Windows, but the client build and toolchain path are currently macOS-first.
+- **Windows is tested.** It needs Visual Studio 2022+ with the **Desktop development with C++** workload and a Windows 10/11 SDK; the CLI defaults to the `windows` device there.
 - **`upstream/flet` is a local clone with direct edits.** Apply the changes described in the [client instrumentation guide](upstream/patches_to_flet/README.md). This project does not maintain a patch series or submit changes upstream.
 
 ## Flutter behavior probe
@@ -200,12 +200,11 @@ upstream/patches_to_flet/README.md          Flet client instrumentation guide
 
 Working today:
 
-- Click-counter Flet app driven by Marionette end to end.
+- Click-counter Flet app driven by Marionette end to end, on macOS and Windows.
 - `dev` / `connect` / `reload` / `restart` / `focus` / `stop` orchestration.
 - Stable `key`-based targeting.
 
 Next:
 
 - Trim the client to a light build by removing unused extensions.
-- Test and document the Windows path.
 - Optional: automatic MCP configuration from `marioflet connect`.

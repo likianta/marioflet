@@ -114,14 +114,14 @@ If the client starts and the URI is printed, the instrumentation is working.
 - Install Visual Studio 2022 with the **Desktop development with C++** workload and a Windows 10/11 SDK.
 - The Flet client's Windows runner is `upstream/flet/client/windows`.
 - `marioflet dev` defaults to `-d windows` on Windows. Override it with `--device` if needed.
-- The first `flet run` may provision `flet-cli` / `flet-web`; let it finish.
+- `uv sync` installs `flet-cli` and `flet-web`, so `flet run` has nothing to provision on first launch.
 - Removing `flet_video` avoids the `media_kit` / `libmpv` download during the Windows build.
 
 ## Version notes
 
 - `marionette_flutter`, `marionette_material`, `marionette_cupertino`: 1.0.0.
 - `marionette_mcp`: 1.0.0.
-- Flet's checkout pins Flutter 3.47.9 in `.fvmrc`. The PoC was tested with Flutter 3.50.1; a newer SDK may resolve a newer `material_ui` version. Pin versions if reproducible builds matter.
+- Flet's checkout pinned Flutter 3.47.9 in `.fvmrc`; the local checkout was bumped to 3.50.1, the SDK the PoC and the Windows setup use. A newer SDK may resolve a newer `material_ui` version. Pin versions if reproducible builds matter.
 - Flet 1.x renders with `material_ui` / `cupertino_ui`, which is why `marionette_material` and `marionette_cupertino` are required.
 - Marionette works only in debug/profile builds with a VM service, not in release builds.
 

@@ -323,21 +323,24 @@ class DevSession:
     # -- processes
 
     def _start_flet(self) -> None:
-        command = [self.flet, "run", "-w", "-p", str(self.port)]
+        args = ["run", "-w", "-p", str(self.port)]
         if self.watch == "dir":
-            command.append("-d")
+            args.append("-d")
         elif self.watch == "recursive":
-            command.append("-r")
+            args.append("-r")
         # Never treat our own session state as an app change; otherwise a
         # session.json write can trigger an endless reload loop when the
         # script lives at the project root.
-        command.extend(["--ignore-dirs", str(_state_dir())])
-        command.append(str(self.script))
+        args.extend(["--ignore-dirs", str(_state_dir())])
+        args.append(str(self.script))
 
         env = os.environ.copy()
-        env["BROWSER"] = "true"  # keep flet run from opening a browser
+        # Suppresses the browser on macOS/Unix; Windows needs the stub in
+        # _flet_run_command instead.
+        env["BROWSER"] = "true"
         env["PYTHONUNBUFFERED"] = "1"
         print("[flet] starting...")
+        command = _flet_run_command(self.flet, args)
         self.flet_process = _popen(command, cwd=self.script.parent, env=env)
         _pump_output(self.flet_process, "flet")
 
@@ -536,6 +539,30 @@ def _find_flet(explicit: Optional[str]) -> str:
     return found
 
 
+# `flet run --web` opens the app in the default browser through
+# `webbrowser.open()`. `BROWSER=true` only suppresses that where a Unix `true`
+# binary exists: Python 3.14's GenericBrowser starts the value without a shell,
+# so on Windows `true` is a missing executable and `webbrowser` falls back to
+# the real default browser. Stub the module inside the flet-cli process when it
+# runs in this environment.
+_FLET_RUN_BOOTSTRAP = (
+    "import webbrowser;"
+    "webbrowser.open = webbrowser.open_new = webbrowser.open_new_tab = "
+    "lambda *args, **kwargs: True;"
+    "from flet.cli import main;"
+    "main()"
+)
+
+
+def _flet_run_command(flet: str, args: list[str]) -> list[str]:
+    # Run flet-cli in the interpreter that owns the `flet` launcher, so the
+    # webbrowser stub lands in the process that would open the browser.
+    python = Path(flet).with_name("python.exe" if os.name == "nt" else "python")
+    if os.name == "nt" and python.is_file():
+        return [str(python), "-c", _FLET_RUN_BOOTSTRAP, *args]
+    return [flet, *args]
+
+
 def _ensure_port_free(port: int) -> None:
     import socket
 
@@ -658,6 +685,23 @@ def _clear_state() -> None:
 
 
 def _pid_alive(pid: int) -> bool:
+    if os.name == "nt":
+        # os.kill(pid, 0) is not a liveness probe on Windows: it fails with
+        # WinError 87 for live processes, which made `stop` and `restart`
+        # report "not running". Query the process handle instead.
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            exit_code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return False
+            return exit_code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except OSError:
