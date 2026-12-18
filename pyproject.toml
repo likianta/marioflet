@@ -1,10 +1,10 @@
 [project]
 name = "marioflet"
-version = "0.1.0a6"
+version = "0.1.0a8"
 description = "Flet + marionette."
 authors = [{ name = "Likianta", email = "likianta@foxmail.com" }]
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 dependencies = [
     "argsense>=3.1.2",
     "flet>=1.1.4",
