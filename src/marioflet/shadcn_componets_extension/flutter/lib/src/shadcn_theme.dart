@@ -182,14 +182,18 @@ ShadThemeData _withSuperellipseTheme(
 }
 
 /// Applies marioflet's shadcn-style theme, built from Forui preset `fcbbbd`
-/// (Mist base, Blue primary, Inter typography, Lucide icons, Large radius).
+/// (Mist base, Blue primary, Lucide icons, Large radius).
 ///
 /// `color_scheme` defaults to `mist`. Any other `flet-shadcn-ui` scheme name
 /// falls back to the older behaviour that takes primary/border colors from the
 /// enclosing Material theme.
 ///
+/// Font families come from the control's `font_family`/`font_fallbacks` and
+/// `mono_font_family`/`mono_font_fallbacks` fields, populated from
+/// `mf.set_fonts()` / platform defaults.
+///
 /// All shadcn borders are converted to superellipse (squircle) shapes using
-/// the configured radius. Widgets and panels share one radius token (14pt).
+/// the configured radius. Widgets and panels share one radius token (20).
 /// Secondary outward focus rings are disabled: focus is drawn as an inside
 /// border instead, which avoids clipping by scroll viewports and keeps control
 /// sizes stable while focused.
@@ -228,14 +232,40 @@ class ShadcnThemeControl extends StatelessWidget {
     }
     final radius = control.getBorderRadius("radius") ??
         const BorderRadius.all(Radius.circular(kMfRadius));
+    final fontFamily = control.getString("font_family") ?? '';
+    final fontFallbacks =
+        control.getList("font_fallbacks", (e) => e.toString()) ??
+        const <String>[];
+    final monoFontFamily = control.getString("mono_font_family") ?? '';
+    final monoFontFallbacks =
+        control.getList("mono_font_fallbacks", (e) => e.toString()) ??
+        const <String>[];
 
     var base = ShadThemeData(
       brightness: brightness,
       colorScheme: colorScheme,
       radius: radius,
       disableSecondaryBorder: true,
-      textTheme: mfTextTheme(),
+      textTheme: mfTextTheme(
+        fontFamily: fontFamily,
+        fontFallbacks: fontFallbacks,
+        monoFontFamily: monoFontFamily,
+        monoFontFallbacks: monoFontFallbacks,
+      ),
       buttonSizesTheme: kMfButtonSizes,
+    );
+    // Keep the foreground color stable on hover for ghost/outline buttons
+    // (including icon buttons): the variant defaults switch to accentForeground,
+    // which changes the icon/text color unexpectedly.
+    base = base.copyWith(
+      ghostButtonTheme: base.ghostButtonTheme.copyWith(
+        hoverForegroundColor: base.ghostButtonTheme.foregroundColor,
+        pressedForegroundColor: base.ghostButtonTheme.foregroundColor,
+      ),
+      outlineButtonTheme: base.outlineButtonTheme.copyWith(
+        hoverForegroundColor: base.outlineButtonTheme.foregroundColor,
+        pressedForegroundColor: base.outlineButtonTheme.foregroundColor,
+      ),
     );
     // Set the focused border after construction: the factory merges theme
     // decorations with the variant's default (radius 6, no padding), which

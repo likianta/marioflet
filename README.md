@@ -226,18 +226,17 @@ def main(page: mf.Page):
 ### Design tokens
 
 The default theme follows Forui preset `fcbbbd`: Mist base colors, Blue
-primary, Inter typography, Lucide icons and the Large radius scale. Tokens live
-in `marioflet/tokens.py` and are exported on `mf`:
+primary (light `#0969da`, dark `#193cbb`), Lucide icons and the Large radius
+scale. Tokens live in `marioflet/tokens.py` and are exported on `mf`:
 
-- `mf.pt(value)` marks lengths in pt. Flet/Flutter logical units match Forui's
-  pt values 1:1; no CSS-style 4/3 px conversion is applied.
-- `mf.RADIUS` (14pt) is the single radius token shared by widgets and panels
-  (cards, dialogs, surfaces); there are no separate widget-radius and
+- Lengths are plain numbers in pt, meaning Flutter/Flet logical pixels (dp).
+- `mf.RADIUS` (20) is the single radius token shared by widgets and panels
+  (cards, sheets, surfaces); there are no separate widget-radius and
   panel-radius tokens.
-- `mf.SPACE_*` is a 4pt spacing grid (4, 8, 12, 16, 20, 24, 32pt).
+- `mf.SPACE_*` is a 4pt spacing grid (4, 8, 12, 16, 20, 24, 32).
 - `mf.FIELD_HEIGHT_*`, `mf.ICON_BUTTON_SIZE`, `mf.ITEM_HEIGHT`,
   `mf.TILE_HEIGHT` mirror Forui `FSizes` desktop values.
-- `mf.FONT_SIZE_*`, `mf.FONT_FAMILY` mirror Forui `FTypeface` desktop values.
+- `mf.FONT_SIZE_*` mirror Forui `FTypeface` desktop values.
 - `mf.LIGHT_COLORS` / `mf.DARK_COLORS` expose the Mist + Blue semantic
   palette.
 
@@ -245,6 +244,29 @@ in `marioflet/tokens.py` and are exported on `mf`:
 typography and field heights, and uses the single radius token. Passing any
 other `flet-shadcn-ui` scheme name keeps the older fallback that takes
 primary/border colors from the Flet Material page theme.
+
+### Fonts
+
+Fonts are configured in code through `mf`:
+
+```python
+mf.set_fonts(
+    ui='HarmonyOS Sans SC Medium',
+    mono='Paper Mono Medium',
+    ui_fallbacks=['HarmonyOS Sans SC'],
+    mono_fallbacks=['Paper Mono', 'Consolas'],
+)
+```
+
+- Default UI font: `Microsoft YaHei UI` on Windows; other platforms leave it
+  empty so Flutter uses the system default.
+- Default monospace font: `Consolas` (Windows), `Menlo` (macOS) or
+  `DejaVu Sans Mono` (Linux). Its fallback chain ends with the UI font chain,
+  so a missing mono font degrades to the UI font instead of a random face.
+- `mf.Text` applies the configured UI font/fallbacks; `mf.MonoText` applies
+  the monospace font/fallbacks. `mf.ShadcnTheme` forwards both chains to
+  shadcn controls, and `mf.PageTheme(font_family=mf.ui_font() or None)` keeps
+  Material controls in sync.
 
 ### Tooltip policy
 

@@ -3,81 +3,173 @@
 The values follow Forui preset ``fcbbbd`` (see ``upstream/forui``):
 
 - base color: Mist
-- primary color: Blue
-- display/body font: Inter
+- primary color: Blue (light ``#0969da``, dark ``#193cbb``)
+- display/body font: platform UI font (Windows: Microsoft YaHei UI;
+  other platforms: system default)
 - icon library: Lucide
 - corner radius: Large
 
-All lengths are expressed in pt. Flet and Flutter use device-independent
-logical pixels, which correspond 1:1 to the pt values used by Forui's generated
-theme, so ``pt()`` does not apply a CSS-style 4/3 scaling. Always build lengths
-from these tokens instead of writing bare pixel numbers.
+Lengths are expressed in pt, which is the same thing as Flutter/Flet logical
+pixels (dp). They are stored as plain numbers; no unit conversion is applied.
 """
 
 from __future__ import annotations
 
+import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
-
-# ---------------------------------------------------------------------------
-# units
-
-
-def pt(value: float) -> float:
-    """Marks a design-token length in pt (1 pt = 1 Flet logical unit)."""
-    return float(value)
-
 
 # ---------------------------------------------------------------------------
 # radius / borders
 
-# One shared radius token for both widgets and panels (cards, dialogs, ...).
-# Forui's "Large" preset has md = 14pt; we use it for everything instead of
-# keeping separate widget-radius and panel-radius tokens.
-RADIUS = pt(14)
-BORDER_WIDTH = pt(1)
+# One shared radius token for both widgets and panels (cards, sheets, ...).
+# Forui's "Large" radius preset uses lg = 20.
+RADIUS = 20
+BORDER_WIDTH = 1
 
 # ---------------------------------------------------------------------------
 # spacing (4pt grid)
 
-SPACE_1 = pt(4)
-SPACE_2 = pt(8)
-SPACE_3 = pt(12)
-SPACE_4 = pt(16)
-SPACE_5 = pt(20)
-SPACE_6 = pt(24)
-SPACE_8 = pt(32)
+SPACE_1 = 4
+SPACE_2 = 8
+SPACE_3 = 12
+SPACE_4 = 16
+SPACE_5 = 20
+SPACE_6 = 24
+SPACE_8 = 32
 
 # ---------------------------------------------------------------------------
 # sizes (Forui FSizes, desktop)
 
-FIELD_HEIGHT_XS = pt(24)
-FIELD_HEIGHT_SM = pt(32)
-FIELD_HEIGHT_MD = pt(36)
-FIELD_HEIGHT_LG = pt(40)
+FIELD_HEIGHT_XS = 24
+FIELD_HEIGHT_SM = 32
+FIELD_HEIGHT_MD = 36
+FIELD_HEIGHT_LG = 40
 ICON_BUTTON_SIZE = FIELD_HEIGHT_MD
-ITEM_HEIGHT = pt(30)
-TILE_HEIGHT = pt(48)
-CALENDAR_SIZE = pt(32)
+ITEM_HEIGHT = 30
+TILE_HEIGHT = 48
+CALENDAR_SIZE = 32
 
-ICON_SIZE_SM = pt(16)
-ICON_SIZE_MD = pt(20)
+ICON_SIZE_SM = 16
+ICON_SIZE_MD = 20
 
 # ---------------------------------------------------------------------------
 # typography (Forui FTypeface, desktop)
 
-FONT_FAMILY = "Inter"
-FONT_FAMILY_FALLBACK = ("Segoe UI",)
+FONT_SIZE_XS3 = 8
+FONT_SIZE_XS2 = 10
+FONT_SIZE_XS = 12
+FONT_SIZE_SM = 14
+FONT_SIZE_MD = 16
+FONT_SIZE_LG = 18
+FONT_SIZE_XL = 20
+FONT_SIZE_XL2 = 22
+FONT_SIZE_XL3 = 30
+FONT_SIZE_XL4 = 36
 
-FONT_SIZE_XS3 = pt(8)
-FONT_SIZE_XS2 = pt(10)
-FONT_SIZE_XS = pt(12)
-FONT_SIZE_SM = pt(14)
-FONT_SIZE_MD = pt(16)
-FONT_SIZE_LG = pt(18)
-FONT_SIZE_XL = pt(20)
-FONT_SIZE_XL2 = pt(22)
-FONT_SIZE_XL3 = pt(30)
-FONT_SIZE_XL4 = pt(36)
+# ---------------------------------------------------------------------------
+# fonts
+
+_IS_WINDOWS = sys.platform.startswith("win")
+_IS_MACOS = sys.platform == "darwin"
+
+_ui_font_override: str | None = None
+_ui_fallbacks_override: tuple[str, ...] | None = None
+_mono_font_override: str | None = None
+_mono_fallbacks_override: tuple[str, ...] | None = None
+
+
+def _platform_ui_font() -> str:
+    # Windows gets Microsoft YaHei UI; other platforms keep the system default
+    # (empty family).
+    return "Microsoft YaHei UI" if _IS_WINDOWS else ""
+
+
+def _platform_ui_fallbacks() -> tuple[str, ...]:
+    if _IS_WINDOWS:
+        return ("Microsoft YaHei UI", "Segoe UI")
+    return ()
+
+
+def _platform_mono_font() -> str:
+    if _IS_WINDOWS:
+        return "Consolas"
+    if _IS_MACOS:
+        return "Menlo"
+    return "DejaVu Sans Mono"
+
+
+def _unique_families(
+    families: Sequence[str], *, exclude: str
+) -> list[str]:
+    out: list[str] = []
+    for family in families:
+        family = family.strip()
+        if not family or family == exclude or family in out:
+            continue
+        out.append(family)
+    return out
+
+
+def set_fonts(
+    *,
+    ui: str | None = None,
+    mono: str | None = None,
+    ui_fallbacks: Sequence[str] | None = None,
+    mono_fallbacks: Sequence[str] | None = None,
+) -> None:
+    """Configures the font families used by marioflet components.
+
+    ``ui`` is the default UI font; ``mono`` is the monospace font. Pass ``None``
+    to keep an existing override. Fallback chains always end with the platform
+    UI font chain, so a missing font on another computer degrades gracefully.
+    """
+    global _ui_font_override, _ui_fallbacks_override
+    global _mono_font_override, _mono_fallbacks_override
+    if ui is not None:
+        _ui_font_override = ui.strip()
+    if mono is not None:
+        _mono_font_override = mono.strip()
+    if ui_fallbacks is not None:
+        _ui_fallbacks_override = tuple(ui_fallbacks)
+    if mono_fallbacks is not None:
+        _mono_fallbacks_override = tuple(mono_fallbacks)
+
+
+def ui_font() -> str:
+    """Returns the UI font family (empty means Flutter's system default)."""
+    if _ui_font_override is not None:
+        return _ui_font_override
+    return _platform_ui_font()
+
+
+def ui_font_fallbacks() -> list[str]:
+    """Returns the fallback families for the UI font."""
+    base: list[str] = []
+    if _ui_fallbacks_override is not None:
+        base.extend(_ui_fallbacks_override)
+    base.extend(_platform_ui_fallbacks())
+    return _unique_families(base, exclude=ui_font())
+
+
+def mono_font() -> str:
+    """Returns the monospace font family."""
+    if _mono_font_override is not None:
+        return _mono_font_override
+    return _platform_mono_font()
+
+
+def mono_font_fallbacks() -> list[str]:
+    """Returns the fallback families for monospace text.
+
+    Explicit mono fallbacks come first, then the UI font chain as a safety net.
+    """
+    base: list[str] = []
+    if _mono_fallbacks_override is not None:
+        base.extend(_mono_fallbacks_override)
+    base.append(ui_font())
+    base.extend(ui_font_fallbacks())
+    return _unique_families(base, exclude=mono_font())
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +209,7 @@ LIGHT_COLORS = ColorTokens(
     card_foreground="#090B0C",
     popover="#FFFFFF",
     popover_foreground="#090B0C",
-    primary="#1447E6",
+    primary="#0969da",
     primary_foreground="#EFF6FF",
     secondary="#F1F3F3",
     secondary_foreground="#161B1D",
@@ -131,7 +223,7 @@ LIGHT_COLORS = ColorTokens(
     destructive_foreground="#FAFAFA",
     border="#E3E7E8",
     input="#E3E7E8",
-    ring="#1447E6",
+    ring="#0969da",
     selection="#B4D7FF",
 )
 
@@ -142,7 +234,7 @@ DARK_COLORS = ColorTokens(
     card_foreground="#F9FBFB",
     popover="#161B1D",
     popover_foreground="#F9FBFB",
-    primary="#193CB8",
+    primary="#193cbb",
     primary_foreground="#EFF6FF",
     secondary="#22292B",
     secondary_foreground="#F9FBFB",
@@ -156,6 +248,6 @@ DARK_COLORS = ColorTokens(
     destructive_foreground="#FAFAFA",
     border="#1AFFFFFF",
     input="#1AFFFFFF",
-    ring="#193CB8",
+    ring="#193cbb",
     selection="#355172",
 )

@@ -44,7 +44,7 @@ from flet import Page
 from flet import Row
 from flet import ScrollMode
 from flet import Stack
-from flet import Text
+from flet import Text as _FletText
 from flet import TextOverflow
 from flet import TextStyle
 from flet import Theme as PageTheme
@@ -111,7 +111,7 @@ from flet_shadcn_ui import Tooltip
 from marioflet.shadcn_componets_extension import ShadcnTheme
 from marioflet.shadcn_componets_extension import SquircleContainer
 
-# Design tokens (pt based, forui preset fcbbbd)
+# Design tokens (pt == logical pixels; forui preset fcbbbd)
 from marioflet.tokens import BORDER_WIDTH
 from marioflet.tokens import CALENDAR_SIZE
 from marioflet.tokens import DARK_COLORS
@@ -119,8 +119,6 @@ from marioflet.tokens import FIELD_HEIGHT_LG
 from marioflet.tokens import FIELD_HEIGHT_MD
 from marioflet.tokens import FIELD_HEIGHT_SM
 from marioflet.tokens import FIELD_HEIGHT_XS
-from marioflet.tokens import FONT_FAMILY
-from marioflet.tokens import FONT_FAMILY_FALLBACK
 from marioflet.tokens import FONT_SIZE_LG
 from marioflet.tokens import FONT_SIZE_MD
 from marioflet.tokens import FONT_SIZE_SM
@@ -146,11 +144,43 @@ from marioflet.tokens import SPACE_6
 from marioflet.tokens import SPACE_8
 from marioflet.tokens import TILE_HEIGHT
 from marioflet.tokens import ColorTokens
-from marioflet.tokens import pt
+from marioflet.tokens import mono_font
+from marioflet.tokens import mono_font_fallbacks
+from marioflet.tokens import set_fonts
+from marioflet.tokens import ui_font
+from marioflet.tokens import ui_font_fallbacks
 
 # `mf.Theme` is marioflet's theme wrapper, which follows the Flet page's
 # primary color. Use `mf.PageTheme` when configuring `page.theme` itself.
 Theme = ShadcnTheme
+
+
+class Text(_FletText):
+    """Flet Text that uses marioflet's configured UI font and fallback chain."""
+
+    def init(self) -> None:
+        if self.font_family is None:
+            family = ui_font()
+            if family:
+                self.font_family = family
+        if self.font_family_fallback is None:
+            fallbacks = ui_font_fallbacks()
+            if fallbacks:
+                self.font_family_fallback = fallbacks
+
+
+class MonoText(_FletText):
+    """Flet Text that uses marioflet's configured monospace font."""
+
+    def init(self) -> None:
+        if self.font_family is None:
+            family = mono_font()
+            if family:
+                self.font_family = family
+        if self.font_family_fallback is None:
+            fallbacks = mono_font_fallbacks()
+            if fallbacks:
+                self.font_family_fallback = fallbacks
 
 __all__ = [
     "BORDER_WIDTH",
@@ -160,8 +190,6 @@ __all__ = [
     "FIELD_HEIGHT_MD",
     "FIELD_HEIGHT_SM",
     "FIELD_HEIGHT_XS",
-    "FONT_FAMILY",
-    "FONT_FAMILY_FALLBACK",
     "FONT_SIZE_LG",
     "FONT_SIZE_MD",
     "FONT_SIZE_SM",
@@ -232,6 +260,7 @@ __all__ = [
     "MenuItem",
     "Menubar",
     "MenubarItem",
+    "MonoText",
     "Padding",
     "Page",
     "PageTheme",
@@ -270,6 +299,10 @@ __all__ = [
     "Toast",
     "ToastVariant",
     "Tooltip",
-    "pt",
+    "mono_font",
+    "mono_font_fallbacks",
     "run",
+    "set_fonts",
+    "ui_font",
+    "ui_font_fallbacks",
 ]
