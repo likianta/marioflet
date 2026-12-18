@@ -3,8 +3,189 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+/// A superellipse border that still preserves [padding].
+///
+/// [ShadRoundedSuperellipseBorder] drops padding in its constructor, which
+/// would shrink inputs and buttons. This subclass keeps the same border
+/// geometry while exposing the padding through an overridden getter so
+/// [ShadDecorator] can inset child content as usual.
+class _PaddedSuperellipseBorder extends ShadRoundedSuperellipseBorder {
+  const _PaddedSuperellipseBorder({
+    super.canMerge,
+    super.side,
+    super.radius,
+    EdgeInsetsGeometry? padding,
+  }) : _padding = padding;
+
+  final EdgeInsetsGeometry? _padding;
+
+  @override
+  EdgeInsetsGeometry? get padding => _padding;
+
+  @override
+  ShadBorder merge(ShadBorder? other) {
+    if (other == null) return this;
+    if (!other.canMerge) return other;
+    if (other is ShadRoundedSuperellipseBorder) {
+      return _PaddedSuperellipseBorder(
+        side: other.side ?? side,
+        radius: other.radius ?? radius,
+        padding: other.padding ?? _padding,
+        canMerge: other.canMerge,
+      );
+    }
+    if (_isUniform(other)) {
+      return _PaddedSuperellipseBorder(
+        side: other.top,
+        radius: other.radius ?? radius,
+        padding: other.padding ?? _padding,
+        canMerge: other.canMerge,
+      );
+    }
+    return copyWith(
+      top: top?.merge(other.top) ?? other.top,
+      right: right?.merge(other.right) ?? other.right,
+      bottom: bottom?.merge(other.bottom) ?? other.bottom,
+      left: left?.merge(other.left) ?? other.left,
+      radius: other.radius ?? radius,
+      offset: other.offset,
+    );
+  }
+
+  @override
+  ShadBorder copyWith({
+    EdgeInsetsGeometry? padding,
+    ShadBorderSide? top,
+    ShadBorderSide? right,
+    ShadBorderSide? bottom,
+    ShadBorderSide? left,
+    BorderRadiusGeometry? radius,
+    double? offset,
+  }) {
+    return ShadBorder(
+      canMerge: canMerge,
+      top: top ?? this.top,
+      right: right ?? this.right,
+      bottom: bottom ?? this.bottom,
+      left: left ?? this.left,
+      padding: padding ?? _padding,
+      radius: radius ?? this.radius,
+      offset: offset ?? this.offset,
+    );
+  }
+}
+
+bool _isUniform(ShadBorder border) {
+  final top = border.top;
+  return top != null &&
+      top == border.right &&
+      top == border.bottom &&
+      top == border.left;
+}
+
+ShadBorder? _superBorder(ShadBorder? border) {
+  if (border == null) return border;
+  if (border is ShadRoundedSuperellipseBorder) return border;
+  if (!_isUniform(border)) return border;
+  return _PaddedSuperellipseBorder(
+    side: border.top,
+    radius: border.radius,
+    padding: border.padding,
+    canMerge: border.canMerge,
+  );
+}
+
+ShadDecoration? _superDecoration(
+  ShadDecoration? decoration, {
+  required Color ring,
+  required BorderRadius radius,
+}) {
+  if (decoration == null || decoration.shape == BoxShape.circle) {
+    return decoration;
+  }
+  final border = _superBorder(decoration.border);
+  final focused =
+      _superBorder(decoration.focusedBorder) ??
+      (border == null
+          ? null
+          : _PaddedSuperellipseBorder(
+              side: ShadBorderSide(color: ring, width: 2),
+              radius: radius,
+              padding: border.padding,
+            ));
+  return decoration.copyWith(
+    border: border,
+    focusedBorder: focused,
+    errorBorder: _superBorder(decoration.errorBorder),
+    secondaryBorder: _superBorder(decoration.secondaryBorder),
+    secondaryFocusedBorder: _superBorder(decoration.secondaryFocusedBorder),
+    secondaryErrorBorder: _superBorder(decoration.secondaryErrorBorder),
+  );
+}
+
+ShadThemeData _withSuperellipseTheme(
+  ShadThemeData base, {
+  required Color ring,
+  required BorderRadius radius,
+}) {
+  ShadDecoration? dec(ShadDecoration? d) =>
+      _superDecoration(d, ring: ring, radius: radius);
+
+  ShadButtonTheme? button(ShadButtonTheme? t) =>
+      t?.copyWith(decoration: dec(t.decoration));
+
+  final input = base.inputTheme;
+  final textarea = base.textareaTheme;
+  final inputOtp = base.inputOTPTheme;
+  final select = base.selectTheme;
+  final popover = base.popoverTheme;
+  final tooltip = base.tooltipTheme;
+  final contextMenu = base.contextMenuTheme;
+  final menubar = base.menubarTheme;
+  final sw = base.switchTheme;
+  final checkbox = base.checkboxTheme;
+  final radio = base.radioTheme;
+  final primaryAlert = base.primaryAlertTheme;
+  final destructiveAlert = base.destructiveAlertTheme;
+  final tabs = base.tabsTheme;
+  final calendar = base.calendarTheme;
+
+  return base.copyWith(
+    decoration: dec(base.decoration),
+    primaryButtonTheme: button(base.primaryButtonTheme),
+    secondaryButtonTheme: button(base.secondaryButtonTheme),
+    destructiveButtonTheme: button(base.destructiveButtonTheme),
+    outlineButtonTheme: button(base.outlineButtonTheme),
+    ghostButtonTheme: button(base.ghostButtonTheme),
+    linkButtonTheme: button(base.linkButtonTheme),
+    inputTheme: input.copyWith(decoration: dec(input.decoration)),
+    textareaTheme: textarea.copyWith(decoration: dec(textarea.decoration)),
+    inputOTPTheme: inputOtp.copyWith(decoration: dec(inputOtp.decoration)),
+    selectTheme: select.copyWith(decoration: dec(select.decoration)),
+    popoverTheme: popover.copyWith(decoration: dec(popover.decoration)),
+    tooltipTheme: tooltip.copyWith(decoration: dec(tooltip.decoration)),
+    contextMenuTheme:
+        contextMenu.copyWith(decoration: dec(contextMenu.decoration)),
+    menubarTheme: menubar.copyWith(decoration: dec(menubar.decoration)),
+    switchTheme: sw.copyWith(decoration: dec(sw.decoration)),
+    checkboxTheme: checkbox.copyWith(decoration: dec(checkbox.decoration)),
+    radioTheme: radio.copyWith(decoration: dec(radio.decoration)),
+    primaryAlertTheme:
+        primaryAlert.copyWith(decoration: dec(primaryAlert.decoration)),
+    destructiveAlertTheme:
+        destructiveAlert.copyWith(decoration: dec(destructiveAlert.decoration)),
+    tabsTheme: tabs.copyWith(decoration: dec(tabs.decoration)),
+    calendarTheme: calendar.copyWith(decoration: dec(calendar.decoration)),
+  );
+}
+
 /// Applies a shadcn theme whose key colors are taken from the enclosing
 /// Material theme, so shadcn controls stay in sync with the Flet page theme.
+///
+/// All shadcn borders are converted to superellipse (squircle) shapes using
+/// the configured radius. Secondary outward focus rings are disabled: focus
+/// is drawn as an inside border instead, which avoids clipping by scroll
+/// viewports and keeps control sizes stable while focused.
 class ShadcnThemeControl extends StatelessWidget {
   final Control control;
 
@@ -33,14 +214,29 @@ class ShadcnThemeControl extends StatelessWidget {
     final radius = control.getBorderRadius("radius") ??
         const BorderRadius.all(Radius.circular(10));
 
+    final base = ShadThemeData(
+      brightness: brightness,
+      colorScheme: colorScheme,
+      radius: radius,
+      disableSecondaryBorder: true,
+      decoration: ShadDecoration(
+        focusedBorder: _PaddedSuperellipseBorder(
+          side: ShadBorderSide(color: colorScheme.ring, width: 2),
+          radius: radius,
+          padding: const EdgeInsets.all(1),
+        ),
+      ),
+    );
+    final data = _withSuperellipseTheme(
+      base,
+      ring: colorScheme.ring,
+      radius: radius,
+    );
+
     return LayoutControl(
       control: control,
       child: ShadTheme(
-        data: ShadThemeData(
-          brightness: brightness,
-          colorScheme: colorScheme,
-          radius: radius,
-        ),
+        data: data,
         child: control.buildWidget("content") ?? const SizedBox.shrink(),
       ),
     );
