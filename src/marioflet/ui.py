@@ -23,6 +23,7 @@ needs to import ``flet`` directly.
 from __future__ import annotations
 
 from dataclasses import field
+from inspect import isawaitable
 
 # Flet layout and primitive controls that shadcn does not provide
 from flet import Alignment
@@ -37,11 +38,11 @@ from flet import Control
 from flet import CrossAxisAlignment
 from flet import Event
 from flet import FontWeight
-from flet import GridView
+from flet import GridView as _FletGridView
 from flet import Icon
 from flet import Image
 from flet import KeyboardType
-from flet import ListView
+from flet import ListView as _FletListView
 from flet import MainAxisAlignment
 from flet import Padding
 from flet import Page
@@ -56,7 +57,7 @@ from flet import TextStyle
 from flet import Theme as PageTheme
 from flet import ThemeMode
 from flet import control as _flet_control
-from flet import run
+from flet import run as _flet_run
 
 # Shadcn components and enums (flet-shadcn-ui)
 from flet_shadcn_ui import Accordion
@@ -195,6 +196,24 @@ class MonoText(_FletText):
                 self.font_family_fallback = fallbacks
 
 
+@_flet_control("ListView")
+class ListView(_FletListView):
+    """ListView whose scrollbar defaults to marioflet's always-visible style."""
+
+    def init(self) -> None:
+        if self.scroll is None:
+            self.scroll = ScrollMode.ALWAYS
+
+
+@_flet_control("GridView")
+class GridView(_FletGridView):
+    """GridView whose scrollbar defaults to marioflet's always-visible style."""
+
+    def init(self) -> None:
+        if self.scroll is None:
+            self.scroll = ScrollMode.ALWAYS
+
+
 @_flet_control("ShadTextarea")
 class Textarea(_FletTextarea):
     """Shadcn textarea with optional monospace text (``mono=True``)."""
@@ -207,6 +226,71 @@ class Textarea(_FletTextarea):
         if self.mono and not self.font_family:
             self.font_family = mono_font()
             self.font_family_fallback = mono_font_fallbacks()
+
+
+# ---------------------------------------------------------------------------
+# startup window geometry
+
+_window_config: dict[str, object] = {}
+
+
+def configure_window(
+    *,
+    width: float | None = None,
+    height: float | None = None,
+    min_width: float | None = None,
+    min_height: float | None = None,
+    center: bool = True,
+) -> None:
+    """Declares the startup window size/position before ``mf.run(main)``.
+
+    Sizes are logical pixels (pt). The shared marioflet client starts hidden,
+    and this configuration is applied in Flet's ``before_main`` hook, i.e.
+    before the window is shown for the first time, so it opens in one step at
+    the configured size and position instead of flashing a default window.
+    """
+    _window_config.clear()
+    _window_config.update(
+        width=width,
+        height=height,
+        min_width=min_width,
+        min_height=min_height,
+        center=center,
+    )
+
+
+def _apply_window_config(page: Page) -> None:
+    window = page.window
+    if "width" in _window_config and _window_config["width"] is not None:
+        window.width = _window_config["width"]
+    if "height" in _window_config and _window_config["height"] is not None:
+        window.height = _window_config["height"]
+    if (
+        "min_width" in _window_config
+        and _window_config["min_width"] is not None
+    ):
+        window.min_width = _window_config["min_width"]
+    if (
+        "min_height" in _window_config
+        and _window_config["min_height"] is not None
+    ):
+        window.min_height = _window_config["min_height"]
+    if bool(_window_config.get("center", True)):
+        window.alignment = Alignment.CENTER
+    window.visible = True
+
+
+def run(main, before_main=None, *args, **kwargs):
+    """Runs a marioflet app with startup window geometry applied pre-show."""
+
+    async def _before_main(page: Page) -> None:
+        _apply_window_config(page)
+        if before_main is not None:
+            result = before_main(page)
+            if isawaitable(result):
+                await result
+
+    return _flet_run(main, before_main=_before_main, *args, **kwargs)
 
 
 @_flet_control("ShadDialog")
@@ -354,6 +438,7 @@ __all__ = [
     "Toast",
     "ToastVariant",
     "Tooltip",
+    "configure_window",
     "mono_font",
     "mono_font_fallbacks",
     "run",

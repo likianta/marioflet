@@ -431,6 +431,11 @@ class DevSession:
         env['FLUTTER_ENGINE_SWITCHES'] = str(len(_ENGINE_SWITCHES))
         for index, switch in enumerate(_ENGINE_SWITCHES, 1):
             env[f'FLUTTER_ENGINE_SWITCH_{index}'] = switch
+        # Start with a hidden native window so the app's startup geometry
+        # (mf.configure_window -> before_main) is applied before the window
+        # is ever shown. This avoids a visible default-size flash/resize.
+        env['FLET_HIDE_WINDOW_ON_START'] = 'true'
+        env['MARIOFLET_STARTUP_HIDDEN'] = 'true'
         command = [
             str(self.debug_binary),
             f'http://127.0.0.1:{self.port}',
