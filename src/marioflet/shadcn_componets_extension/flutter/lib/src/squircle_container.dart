@@ -45,8 +45,8 @@ class SquircleContainerControl extends StatelessWidget {
       clipBehavior: borderRadius == BorderRadius.zero
           ? Clip.none
           : Clip.antiAlias,
-      child: InkWell(
-        customBorder: RoundedSuperellipseBorder(borderRadius: borderRadius),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: clickable ? () => control.triggerEvent("click") : null,
         child: Container(
           padding: padding,

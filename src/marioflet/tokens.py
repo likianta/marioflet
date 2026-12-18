@@ -54,6 +54,13 @@ ICON_SIZE_SM = 16
 ICON_SIZE_MD = 20
 
 # ---------------------------------------------------------------------------
+# scrollbar (thumb thickness and gap between thumb and track)
+
+SCROLLBAR_THICKNESS = 8
+SCROLLBAR_GAP = 1
+SCROLLBAR_WIDTH = SCROLLBAR_THICKNESS + SCROLLBAR_GAP * 2
+
+# ---------------------------------------------------------------------------
 # typography (Forui FTypeface, desktop)
 
 FONT_SIZE_XS3 = 8

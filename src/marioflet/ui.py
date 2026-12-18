@@ -79,7 +79,7 @@ from flet_shadcn_ui import ColorScheme
 from flet_shadcn_ui import ContextMenu
 from flet_shadcn_ui import DatePicker
 from flet_shadcn_ui import DateRangePicker
-from flet_shadcn_ui import Dialog
+from flet_shadcn_ui import Dialog as _FletDialog
 from flet_shadcn_ui import DialogVariant
 from flet_shadcn_ui import IconButton
 from flet_shadcn_ui import Input
@@ -142,6 +142,9 @@ from marioflet.tokens import ICON_SIZE_SM
 from marioflet.tokens import ITEM_HEIGHT
 from marioflet.tokens import LIGHT_COLORS
 from marioflet.tokens import RADIUS
+from marioflet.tokens import SCROLLBAR_GAP
+from marioflet.tokens import SCROLLBAR_THICKNESS
+from marioflet.tokens import SCROLLBAR_WIDTH
 from marioflet.tokens import SPACE_1
 from marioflet.tokens import SPACE_2
 from marioflet.tokens import SPACE_3
@@ -204,6 +207,13 @@ class Textarea(_FletTextarea):
             self.font_family_fallback = mono_font_fallbacks()
 
 
+@_flet_control("ShadDialog")
+class Dialog(_FletDialog):
+    """Shadcn dialog with an optional maximum width (including padding)."""
+
+    max_width: float | None = None
+
+
 __all__ = [
     "BORDER_WIDTH",
     "CALENDAR_SIZE",
@@ -228,6 +238,9 @@ __all__ = [
     "ITEM_HEIGHT",
     "LIGHT_COLORS",
     "RADIUS",
+    "SCROLLBAR_GAP",
+    "SCROLLBAR_THICKNESS",
+    "SCROLLBAR_WIDTH",
     "SPACE_1",
     "SPACE_2",
     "SPACE_3",
