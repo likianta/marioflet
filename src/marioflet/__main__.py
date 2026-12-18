@@ -15,9 +15,6 @@ from pathlib import Path
 
 from argsense import cli
 
-STATE_DIR = '.marioflet'
-STATE_FILE = 'session.json'
-RESTART_FILE = 'restart.request'
 DEFAULT_PORT = 8550
 DEBUG_BINARY_ENV = 'MARIOFLET_DEBUG_BINARY'
 
@@ -155,15 +152,20 @@ def build(
     print(f'Debug binary ready: {target_exe}')
 
 
-def connect(timeout: int = 30, json: bool = False) -> None:
+def connect(
+    timeout: int = 30, json: bool = False, session: str = ''
+) -> None:
     """
-    print the marionette vm service uri of the running dev session.
+    print the marionette vm service uri of an active dev session.
 
     params:
         timeout: seconds to wait for the client uri.
         json: print json.
+        session: select a session by port, id or pid. When omitted, the
+            single active session (preferring one in the current directory)
+            is used.
     """
-    state = _load_state()
+    path, state = _select_session(session)
     deadline = time.monotonic() + timeout
     while not state.get('vm_service_uri'):
         if time.monotonic() >= deadline:
@@ -172,7 +174,12 @@ def connect(timeout: int = 30, json: bool = False) -> None:
                 'Is `python -m marioflet dev` running?'
             )
         time.sleep(0.5)
-        state = _load_state()
+        fresh = _read_session_state(path)
+        if fresh is None:
+            raise MariofletError(
+                'The dev session ended before its VM service URI was ready.'
+            )
+        state = fresh
 
     uri = state['vm_service_uri']
     ws_uri = _vm_service_ws_uri(uri)
@@ -186,9 +193,15 @@ def connect(timeout: int = 30, json: bool = False) -> None:
     print('Use this URI with the marionette `connect` tool.')
 
 
-def reload() -> None:
-    """ask the running flet app to reload (restarts the python process)."""
-    state = _load_state()
+def reload(session: str = '') -> None:
+    """ask an active flet app to reload (restarts the python process).
+
+    params:
+        session: select a session by port, id or pid. When omitted, the
+            single active session (preferring one in the current directory)
+            is used.
+    """
+    _, state = _select_session(session)
     script = Path(state['script'])
     if not script.exists():
         raise MariofletError(f'Script not found: {script}')
@@ -199,30 +212,94 @@ def reload() -> None:
     print(f'Reload requested: {script}')
 
 
-def restart() -> None:
-    """restart the flutter client of the running dev session."""
-    state = _load_state()
+def restart(session: str = '') -> None:
+    """restart the flutter client of an active dev session.
+
+    params:
+        session: select a session by port, id or pid. When omitted, the
+            single active session (preferring one in the current directory)
+            is used.
+    """
+    path, state = _select_session(session)
     _ensure_dev_alive(state)
-    _state_dir().joinpath(RESTART_FILE).write_text('1', encoding='utf-8')
+    _restart_file(path).write_text('1', encoding='utf-8')
     print('Client restart requested.')
 
 
-def focus() -> None:
-    """bring the flet client window to the front."""
-    _load_state()
-    _focus_client_window()
+def focus(session: str = '') -> None:
+    """bring an active flet client window to the front.
+
+    params:
+        session: select a session by port, id or pid. When omitted, the
+            single active session (preferring one in the current directory)
+            is used.
+    """
+    _, state = _select_session(session)
+    _focus_client_window(state.get('client_pid'))
 
 
-def stop() -> None:
-    """stop the running dev session."""
-    state = _load_state()
+def stop(session: str = '') -> None:
+    """stop an active dev session.
+
+    params:
+        session: select a session by port, id or pid. When omitted, the
+            single active session (preferring one in the current directory)
+            is used.
+    """
+    if not session and not _list_sessions():
+        print('Dev session is not running.')
+        return
+    path, state = _select_session(session)
     pid = int(state.get('dev_pid', 0))
     if pid and _pid_alive(pid):
         os.kill(pid, signal.SIGTERM)
-        print(f'Stopped dev session (pid {pid}).')
+        print(
+            f'Stopped dev session {state.get("session_id", path.stem)} '
+            f'(pid {pid}).'
+        )
     else:
         print('Dev session is not running.')
-    _clear_state()
+    _clear_state(path, owner_pid=pid or None)
+
+
+def sessions(json: bool = False) -> None:
+    """list active marioflet dev sessions.
+
+    params:
+        json: print as json.
+    """
+    active = _list_sessions()
+    if json:
+        print(
+            _json.dumps(
+                [
+                    {
+                        'session_id': state.get(
+                            'session_id', path.stem
+                        ),
+                        'port': state.get('port'),
+                        'dev_pid': state.get('dev_pid'),
+                        'cwd': state.get('cwd'),
+                        'script': state.get('script'),
+                        'vm_service_uri': state.get('vm_service_uri'),
+                    }
+                    for path, state in active
+                ],
+                indent=2,
+            )
+        )
+        return
+    if not active:
+        print('No active dev sessions.')
+        return
+    for path, state in active:
+        print(
+            f"{state.get('session_id', path.stem)}  "
+            f"port={state.get('port')}  "
+            f"pid={state.get('dev_pid')}  "
+            f"cwd={state.get('cwd', '')}  "
+            f"script={state.get('script', '')}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -255,6 +332,7 @@ class DevSession:
         self.no_client = no_client
         self.verbose = verbose
         self.startup_timeout = startup_timeout
+        self.session_file = _session_file(self.port)
 
         self.flet_process: subprocess.Popen[str] | None = None
         self.client_process: subprocess.Popen[str] | None = None
@@ -264,12 +342,13 @@ class DevSession:
 
     def run(self) -> None:
         _ensure_port_free(self.port)
-        _state_dir().mkdir(parents=True, exist_ok=True)
+        _registry_dir().mkdir(parents=True, exist_ok=True)
         _install_stop_handler()
 
         print(f'Script:     {self.script}')
         if self.module is not None:
             print(f'Module:     {self.module}')
+        print(f'Session:    {self.port}')
         if not self.no_client:
             print(f'Client:     {self.debug_binary}')
         print(f'Device:     {self.device}')
@@ -303,7 +382,7 @@ class DevSession:
         # app change; otherwise a session.json / log write can trigger an
         # endless reload loop when those live inside the watched directory.
         ignore_dirs = [
-            str(_state_dir()),
+            str(_registry_dir()),
             *(str(path) for path in self.ignore_dirs),
         ]
         args.extend(['--ignore-dirs', ','.join(ignore_dirs)])
@@ -413,7 +492,7 @@ class DevSession:
     # -- loop
 
     def _loop(self) -> None:
-        restart_file = _state_dir().joinpath(RESTART_FILE)
+        restart_file = _restart_file(self.session_file)
         while True:
             if restart_file.exists():
                 restart_file.unlink(missing_ok=True)
@@ -439,14 +518,17 @@ class DevSession:
         if self.flet_process is not None:
             _terminate(self.flet_process)
             self.flet_process = None
-        _clear_state()
+        _clear_state(self.session_file, owner_pid=os.getpid())
 
     # -- state
 
     def _write_state(self) -> None:
         state = {
+            'session_id': str(self.port),
             'dev_pid': os.getpid(),
             'script': str(self.script),
+            'module': self.module,
+            'cwd': str(self.cwd),
             'port': self.port,
             'device': self.device,
             'debug_binary': (
@@ -459,14 +541,14 @@ class DevSession:
             ),
             'started_at': time.time(),
         }
-        _save_state(state)
+        _save_state(self.session_file, state)
 
 
 # ---------------------------------------------------------------------------
 # helpers
 
 
-def _focus_client_window() -> None:
+def _focus_client_window(pid: int | None = None) -> None:
     system = platform.system()
     if system == 'Darwin':
         script = """
@@ -503,12 +585,14 @@ end tell
         return
 
     if system == 'Windows':
+        target = str(pid) if pid and _pid_alive(pid) else "'Flet'"
         result = subprocess.run(
             [
                 'powershell',
                 '-NoProfile',
                 '-Command',
-                "(New-Object -ComObject WScript.Shell).AppActivate('Flet')",
+                f'$ws = New-Object -ComObject WScript.Shell; '
+                f'if (-not $ws.AppActivate({target})) {{ exit 1 }}',
             ],
             capture_output=True,
             text=True,
@@ -899,41 +983,136 @@ def _install_stop_handler() -> None:
         pass
 
 
-def _default_state_dir() -> Path:
+def _registry_dir() -> Path:
+    """Directory holding one json file per active dev session."""
     override = os.environ.get('MARIOFLET_STATE_DIR')
     if override:
         return Path(override).expanduser().resolve()
-    return Path.cwd().joinpath(STATE_DIR)
+    return Path.home().joinpath('.marioflet', 'sessions')
 
 
-def _state_dir() -> Path:
-    return _default_state_dir()
+def _session_file(port: int) -> Path:
+    return _registry_dir().joinpath(f'{port}.json')
 
 
-def _state_file() -> Path:
-    return _state_dir().joinpath(STATE_FILE)
+def _restart_file(session_file: Path) -> Path:
+    return session_file.with_suffix('.restart')
 
 
-def _save_state(state: dict[str, tp.Any]) -> None:
-    _state_dir().mkdir(parents=True, exist_ok=True)
-    path = _state_file()
+def _save_state(path: Path, state: dict[str, tp.Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix('.tmp')
     tmp.write_text(_json.dumps(state, indent=2), encoding='utf-8')
     os.replace(tmp, path)
 
 
-def _load_state() -> dict[str, tp.Any]:
-    path = _state_file()
-    if not path.is_file():
+def _read_session_state(path: Path) -> dict[str, tp.Any] | None:
+    try:
+        data = _json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _list_sessions() -> list[tuple[Path, dict[str, tp.Any]]]:
+    directory = _registry_dir()
+    if not directory.is_dir():
+        return []
+    active: list[tuple[Path, dict[str, tp.Any]]] = []
+    for path in sorted(directory.glob('*.json')):
+        state = _read_session_state(path)
+        if state is None:
+            continue
+        dev_pid = int(state.get('dev_pid') or 0)
+        if dev_pid and _pid_alive(dev_pid):
+            active.append((path, state))
+        else:
+            # Clean up state left behind by a crashed or killed session.
+            path.unlink(missing_ok=True)
+            _restart_file(path).unlink(missing_ok=True)
+    return active
+
+
+def _format_session_line(path: Path, state: dict[str, tp.Any]) -> str:
+    return (
+        f"{state.get('session_id', path.stem)} "
+        f"(port={state.get('port')}, pid={state.get('dev_pid')}, "
+        f"script={state.get('script', '')})"
+    )
+
+
+def _select_session(selector: str = '') -> tuple[Path, dict[str, tp.Any]]:
+    active = _list_sessions()
+    if selector:
+        matches = []
+        for path, state in active:
+            keys = {
+                str(state.get('session_id', '')),
+                str(state.get('port', '')),
+                str(state.get('dev_pid', '')),
+                path.stem,
+            }
+            if selector.strip() in keys:
+                matches.append((path, state))
+        if not matches:
+            raise MariofletError(
+                f'No active dev session matches {selector!r}. '
+                'Run `python -m marioflet sessions` to list sessions.'
+            )
+        if len(matches) > 1:
+            raise MariofletError(
+                f'Multiple active dev sessions match {selector!r}.'
+            )
+        return matches[0]
+
+    if not active:
         raise MariofletError(
-            'No dev session found. Start one with `python -m marioflet dev`.'
+            'No active dev session. Start one with `python -m marioflet dev`.'
         )
-    return _json.loads(path.read_text(encoding='utf-8'))
+
+    cwd = Path.cwd().resolve()
+    local = []
+    for path, state in active:
+        state_cwd = state.get('cwd')
+        if state_cwd and _paths_related(cwd, Path(str(state_cwd)).resolve()):
+            local.append((path, state))
+    pool = local or active
+    if len(pool) == 1:
+        return pool[0]
+
+    lines = '\n'.join(
+        f'  {_format_session_line(path, state)}' for path, state in pool
+    )
+    raise MariofletError(
+        'Multiple active dev sessions found; select one with '
+        '`--session <port|id>`:\n' + lines
+    )
 
 
-def _clear_state() -> None:
-    _state_file().unlink(missing_ok=True)
-    _state_dir().joinpath(RESTART_FILE).unlink(missing_ok=True)
+def _paths_related(a: Path, b: Path) -> bool:
+    # True when a and b are the same directory or one is nested in the other.
+    if os.path.normcase(str(a)) == os.path.normcase(str(b)):
+        return True
+    try:
+        a.relative_to(b)
+        return True
+    except ValueError:
+        pass
+    try:
+        b.relative_to(a)
+        return True
+    except ValueError:
+        return False
+
+
+def _clear_state(path: Path, owner_pid: int | None = None) -> None:
+    if owner_pid is not None and path.is_file():
+        state = _read_session_state(path)
+        if state is not None and int(state.get('dev_pid') or 0) != owner_pid:
+            # Never delete another session's state file.
+            return
+    path.unlink(missing_ok=True)
+    _restart_file(path).unlink(missing_ok=True)
 
 
 def _pid_alive(pid: int) -> bool:
@@ -983,7 +1162,7 @@ def _vm_service_ws_uri(uri: str) -> str:
 
 def main() -> None:
     try:
-        cli.run((dev, build, connect, reload, restart, focus, stop))
+        cli.run((dev, build, connect, reload, restart, focus, stop, sessions))
     except MariofletError as exc:
         print(f'marioflet: {exc}', file=sys.stderr)
         raise SystemExit(1) from exc
