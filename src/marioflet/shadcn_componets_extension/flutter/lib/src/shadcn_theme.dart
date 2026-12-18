@@ -151,6 +151,8 @@ ShadThemeData _withSuperellipseTheme(
   final destructiveAlert = base.destructiveAlertTheme;
   final tabs = base.tabsTheme;
   final calendar = base.calendarTheme;
+  final primaryToast = base.primaryToastTheme;
+  final destructiveToast = base.destructiveToastTheme;
 
   return base.copyWith(
     decoration: dec(base.decoration),
@@ -178,6 +180,11 @@ ShadThemeData _withSuperellipseTheme(
         destructiveAlert.copyWith(decoration: dec(destructiveAlert.decoration)),
     tabsTheme: tabs.copyWith(decoration: dec(tabs.decoration)),
     calendarTheme: calendar.copyWith(decoration: dec(calendar.decoration)),
+    primaryToastTheme:
+        primaryToast.copyWith(border: _superBorder(primaryToast.border)),
+    destructiveToastTheme:
+        destructiveToast.copyWith(
+            border: _superBorder(destructiveToast.border)),
   );
 }
 
@@ -276,6 +283,21 @@ class ShadcnThemeControl extends StatelessWidget {
       outlineButtonTheme: base.outlineButtonTheme.copyWith(
         hoverForegroundColor: base.outlineButtonTheme.foregroundColor,
         pressedForegroundColor: base.outlineButtonTheme.foregroundColor,
+      ),
+      // Shadcn's default variant hard-codes smaller radii on several
+      // components (card 8, progress 16, tabs 4, ...). Route all of them
+      // through marioflet's single radius token so cards and controls match.
+      cardTheme: base.cardTheme.copyWith(radius: radius),
+      progressTheme: base.progressTheme.copyWith(borderRadius: radius),
+      tabsTheme: base.tabsTheme.copyWith(
+        tabDecoration: base.tabsTheme.tabDecoration?.copyWith(
+          border: ShadBorder.all(radius: radius, width: 0),
+        ),
+      ),
+      resizableTheme: base.resizableTheme.copyWith(
+        handleDecoration: base.resizableTheme.handleDecoration?.copyWith(
+          border: ShadBorder.all(radius: radius, width: 0),
+        ),
       ),
     );
     // Set the focused border after construction: the factory merges theme
