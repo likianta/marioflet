@@ -253,6 +253,17 @@ class ShadcnThemeControl extends StatelessWidget {
         monoFontFallbacks: monoFontFallbacks,
       ),
       buttonSizesTheme: kMfButtonSizes,
+      // Shadcn defaults cap dialogs at 512pt, which clips wider content such
+      // as the settings sheets and gallery grids; raise the cap and reuse the
+      // shared radius token.
+      primaryDialogTheme: ShadDialogTheme(
+        radius: radius,
+        constraints: const BoxConstraints(maxWidth: 1000),
+      ),
+      alertDialogTheme: ShadDialogTheme(
+        radius: radius,
+        constraints: const BoxConstraints(maxWidth: 560),
+      ),
     );
     // Keep the foreground color stable on hover for ghost/outline buttons
     // (including icon buttons): the variant defaults switch to accentForeground,
@@ -288,8 +299,10 @@ class ShadcnThemeControl extends StatelessWidget {
       inputTheme: base.inputTheme.copyWith(
         padding: const EdgeInsets.symmetric(
           horizontal: kMfSpace3,
-          vertical: kMfSpace1,
+          vertical: 7,
         ),
+        alignment: Alignment.centerLeft,
+        placeholderAlignment: Alignment.centerLeft,
         constraints: BoxConstraints(
           minHeight: inputHeight,
           maxHeight: inputHeight,

@@ -22,7 +22,6 @@ needs to import ``flet`` directly.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from dataclasses import field
 
 # Flet layout and primitive controls that shadcn does not provide
@@ -30,6 +29,7 @@ from flet import Alignment
 from flet import Border
 from flet import BorderRadius
 from flet import BorderSide
+from flet import BoxFit
 from flet import Colors
 from flet import Column
 from flet import Container
@@ -39,19 +39,23 @@ from flet import Event
 from flet import FontWeight
 from flet import GridView
 from flet import Icon
+from flet import Image
 from flet import KeyboardType
 from flet import ListView
 from flet import MainAxisAlignment
 from flet import Padding
 from flet import Page
+from flet import ProgressRing
 from flet import Row
 from flet import ScrollMode
 from flet import Stack
 from flet import Text as _FletText
+from flet import TextAlign
 from flet import TextOverflow
 from flet import TextStyle
 from flet import Theme as PageTheme
 from flet import ThemeMode
+from flet import control as _flet_control
 from flet import run
 
 # Shadcn components and enums (flet-shadcn-ui)
@@ -186,7 +190,7 @@ class MonoText(_FletText):
                 self.font_family_fallback = fallbacks
 
 
-@dataclass
+@_flet_control("ShadTextarea")
 class Textarea(_FletTextarea):
     """Shadcn textarea with optional monospace text (``mono=True``)."""
 
@@ -243,6 +247,7 @@ __all__ = [
     "Border",
     "BorderRadius",
     "BorderSide",
+    "BoxFit",
     "Breadcrumb",
     "BreadcrumbEllipsis",
     "BreadcrumbItem",
@@ -269,6 +274,7 @@ __all__ = [
     "GridView",
     "Icon",
     "IconButton",
+    "Image",
     "Input",
     "InputOTP",
     "KeyboardType",
@@ -284,6 +290,7 @@ __all__ = [
     "PageTheme",
     "Popover",
     "Progress",
+    "ProgressRing",
     "Radio",
     "RadioGroup",
     "ResizablePanel",
@@ -308,6 +315,7 @@ __all__ = [
     "TableRow",
     "Tabs",
     "Text",
+    "TextAlign",
     "TextOverflow",
     "TextStyle",
     "Textarea",
