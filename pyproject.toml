@@ -9,8 +9,10 @@ dependencies = [
     "argsense>=3.1.2",
     "flet>=1.1.4",
     "flet-cli>=1.1.4",
+    "flet-shadcn-ui>=1.1.4",
     "flet-web>=1.1.4",
     "lk-utils>=3.8.5",
+    "neoprint>=1.0.1",
 ]
 
 [build-system]
