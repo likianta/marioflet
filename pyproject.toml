@@ -1,6 +1,6 @@
 [project]
 name = "marioflet"
-version = "0.1.0a18"
+version = "0.1.0a19"
 description = "Flet + marionette."
 authors = [{ name = "Likianta", email = "likianta@foxmail.com" }]
 readme = "README.md"

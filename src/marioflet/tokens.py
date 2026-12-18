@@ -59,6 +59,9 @@ ICON_SIZE_MD = 20
 SCROLLBAR_THICKNESS = 8
 SCROLLBAR_GAP = 1
 SCROLLBAR_WIDTH = SCROLLBAR_THICKNESS + SCROLLBAR_GAP * 2
+# Gap between scrollable content and the scrollbar (Forui size_xs2).
+SCROLLBAR_CONTENT_GAP = 10
+SCROLLBAR_GUTTER = SCROLLBAR_WIDTH + SCROLLBAR_CONTENT_GAP
 
 # ---------------------------------------------------------------------------
 # typography (Forui FTypeface, desktop)

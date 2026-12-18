@@ -97,7 +97,7 @@ from flet_shadcn_ui import ResizablePanelGroup
 from flet_shadcn_ui import Select
 from flet_shadcn_ui import SelectOption
 from flet_shadcn_ui import Separator
-from flet_shadcn_ui import Sheet
+from flet_shadcn_ui import Sheet as _FletSheet
 from flet_shadcn_ui import SheetSide
 from flet_shadcn_ui import Slider
 from flet_shadcn_ui import Sonner
@@ -142,7 +142,9 @@ from marioflet.tokens import ICON_SIZE_SM
 from marioflet.tokens import ITEM_HEIGHT
 from marioflet.tokens import LIGHT_COLORS
 from marioflet.tokens import RADIUS
+from marioflet.tokens import SCROLLBAR_CONTENT_GAP
 from marioflet.tokens import SCROLLBAR_GAP
+from marioflet.tokens import SCROLLBAR_GUTTER
 from marioflet.tokens import SCROLLBAR_THICKNESS
 from marioflet.tokens import SCROLLBAR_WIDTH
 from marioflet.tokens import SPACE_1
@@ -214,6 +216,18 @@ class Dialog(_FletDialog):
     max_width: float | None = None
 
 
+@_flet_control("ShadSheet")
+class Sheet(_FletSheet):
+    """Shadcn sheet with optional built-in content scrolling.
+
+    Set ``scrollable=False`` when the sheet content manages its own scrolling
+    (for example a ``Column(scroll=...)``), so the sheet does not wrap it in a
+    second scroll view.
+    """
+
+    scrollable: bool | None = None
+
+
 __all__ = [
     "BORDER_WIDTH",
     "CALENDAR_SIZE",
@@ -238,7 +252,9 @@ __all__ = [
     "ITEM_HEIGHT",
     "LIGHT_COLORS",
     "RADIUS",
+    "SCROLLBAR_CONTENT_GAP",
     "SCROLLBAR_GAP",
+    "SCROLLBAR_GUTTER",
     "SCROLLBAR_THICKNESS",
     "SCROLLBAR_WIDTH",
     "SPACE_1",
