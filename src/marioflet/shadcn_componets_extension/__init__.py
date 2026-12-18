@@ -38,7 +38,7 @@ class ShadcnTheme(ft.LayoutControl):
     """Marioflet's shadcn-style theme control.
 
     Defaults to Forui preset ``fcbbbd``: Mist base colors, Blue primary,
-    Lucide icons and a single shared Large radius token (20) for widgets and
+    Lucide icons and a single shared radius token (14) for widgets and
     panels. Font families come from the active ``mf.set_fonts()`` settings
     (Windows defaults to Microsoft YaHei UI, other platforms to the system
     default; monospace has its own fallback chain). Pass another

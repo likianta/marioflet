@@ -226,11 +226,12 @@ def main(page: mf.Page):
 ### Design tokens
 
 The default theme follows Forui preset `fcbbbd`: Mist base colors, Blue
-primary (light `#0969da`, dark `#193cbb`), Lucide icons and the Large radius
-scale. Tokens live in `marioflet/tokens.py` and are exported on `mf`:
+primary (light `#0969da`, dark `#193cb8`), Lucide icons and the button radius
+from the Large scale. Tokens live in `marioflet/tokens.py` and are exported on
+`mf`:
 
 - Lengths are plain numbers in pt, meaning Flutter/Flet logical pixels (dp).
-- `mf.RADIUS` (20) is the single radius token shared by widgets and panels
+- `mf.RADIUS` (14) is the single radius token shared by widgets and panels
   (cards, sheets, surfaces); there are no separate widget-radius and
   panel-radius tokens.
 - `mf.SPACE_*` is a 4pt spacing grid (4, 8, 12, 16, 20, 24, 32).
@@ -254,18 +255,21 @@ mf.set_fonts(
     ui='HarmonyOS Sans SC Medium',
     mono='Paper Mono Medium',
     ui_fallbacks=['HarmonyOS Sans SC'],
-    mono_fallbacks=['Paper Mono', 'Consolas'],
+    mono_fallbacks=['Paper Mono'],
 )
 ```
 
 - Default UI font: `Microsoft YaHei UI` on Windows; other platforms leave it
   empty so Flutter uses the system default.
 - Default monospace font: `Consolas` (Windows), `Menlo` (macOS) or
-  `DejaVu Sans Mono` (Linux). Its fallback chain ends with the UI font chain,
-  so a missing mono font degrades to the UI font instead of a random face.
+  `DejaVu Sans Mono` (Linux). When a custom mono font is missing, the chain
+  falls back to a guaranteed platform mono font first, then the UI font for
+  CJK glyphs, then the UI fallbacks, and only then the generic `monospace`
+  family (never before the UI font).
 - `mf.Text` applies the configured UI font/fallbacks; `mf.MonoText` applies
-  the monospace font/fallbacks. `mf.ShadcnTheme` forwards both chains to
-  shadcn controls, and `mf.PageTheme(font_family=mf.ui_font() or None)` keeps
+  the monospace font/fallbacks; `mf.Textarea(mono=True)` uses the mono chain
+  for textarea content. `mf.ShadcnTheme` forwards both chains to shadcn
+  controls, and `mf.PageTheme(font_family=mf.ui_font() or None)` keeps
   Material controls in sync.
 
 ### Tooltip policy

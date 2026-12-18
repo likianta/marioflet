@@ -193,7 +193,7 @@ ShadThemeData _withSuperellipseTheme(
 /// `mf.set_fonts()` / platform defaults.
 ///
 /// All shadcn borders are converted to superellipse (squircle) shapes using
-/// the configured radius. Widgets and panels share one radius token (20).
+/// the configured radius. Widgets and panels share one radius token (14).
 /// Secondary outward focus rings are disabled: focus is drawn as an inside
 /// border instead, which avoids clipping by scroll viewports and keeps control
 /// sizes stable while focused.

@@ -3,11 +3,11 @@
 The values follow Forui preset ``fcbbbd`` (see ``upstream/forui``):
 
 - base color: Mist
-- primary color: Blue (light ``#0969da``, dark ``#193cbb``)
+- primary color: Blue (light ``#0969da``, dark ``#193cb8``)
 - display/body font: platform UI font (Windows: Microsoft YaHei UI;
   other platforms: system default)
 - icon library: Lucide
-- corner radius: Large
+- corner radius: 14 (the Large preset's button radius)
 
 Lengths are expressed in pt, which is the same thing as Flutter/Flet logical
 pixels (dp). They are stored as plain numbers; no unit conversion is applied.
@@ -23,8 +23,8 @@ from dataclasses import dataclass
 # radius / borders
 
 # One shared radius token for both widgets and panels (cards, sheets, ...).
-# Forui's "Large" radius preset uses lg = 20.
-RADIUS = 20
+# Forui buttons use `borderRadius.md`; on the Large preset that is 14.
+RADIUS = 14
 BORDER_WIDTH = 1
 
 # ---------------------------------------------------------------------------
@@ -99,6 +99,14 @@ def _platform_mono_font() -> str:
     return "DejaVu Sans Mono"
 
 
+def _platform_mono_fallbacks() -> tuple[str, ...]:
+    if _IS_WINDOWS:
+        return ("Consolas", "Cascadia Mono")
+    if _IS_MACOS:
+        return ("Menlo", "Monaco", "Courier New")
+    return ("DejaVu Sans Mono", "Liberation Mono", "Courier New")
+
+
 def _unique_families(
     families: Sequence[str], *, exclude: str
 ) -> list[str]:
@@ -162,13 +170,20 @@ def mono_font() -> str:
 def mono_font_fallbacks() -> list[str]:
     """Returns the fallback families for monospace text.
 
-    Explicit mono fallbacks come first, then the UI font chain as a safety net.
+    The chain is ordered deliberately:
+
+    1. explicit ``mono_fallbacks``;
+    2. platform monospace fonts guaranteed to exist (e.g. Consolas / Menlo);
+    3. the UI font and its fallbacks, so CJK glyphs render with the UI face;
+    4. the generic ``monospace`` last (never before the UI font).
     """
     base: list[str] = []
     if _mono_fallbacks_override is not None:
         base.extend(_mono_fallbacks_override)
+    base.extend(_platform_mono_fallbacks())
     base.append(ui_font())
     base.extend(ui_font_fallbacks())
+    base.append("monospace")
     return _unique_families(base, exclude=mono_font())
 
 
@@ -234,7 +249,7 @@ DARK_COLORS = ColorTokens(
     card_foreground="#F9FBFB",
     popover="#161B1D",
     popover_foreground="#F9FBFB",
-    primary="#193cbb",
+    primary="#193cb8",
     primary_foreground="#EFF6FF",
     secondary="#22292B",
     secondary_foreground="#F9FBFB",
@@ -248,6 +263,6 @@ DARK_COLORS = ColorTokens(
     destructive_foreground="#FAFAFA",
     border="#1AFFFFFF",
     input="#1AFFFFFF",
-    ring="#193cbb",
+    ring="#193cb8",
     selection="#355172",
 )

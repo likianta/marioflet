@@ -4,9 +4,9 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 /// Design tokens for marioflet's shadcn-style theme.
 ///
 /// Mirrors `marioflet/tokens.py`. Values follow Forui preset `fcbbbd`
-/// (Mist base + Blue primary + Lucide + Large radius). All lengths are in pt,
-/// which is the same unit as Flutter/Flet logical pixels (dp).
-const double kMfRadius = 20;
+/// (Mist base + Blue primary + Lucide). All lengths are in pt, which is the
+/// same unit as Flutter/Flet logical pixels (dp).
+const double kMfRadius = 14;
 const double kMfBorderWidth = 1;
 
 const double kMfSpace1 = 4;
@@ -64,7 +64,7 @@ const ShadColorScheme kMfDarkColorScheme = ShadColorScheme(
   cardForeground: Color(0xFFF9FBFB),
   popover: Color(0xFF161B1D),
   popoverForeground: Color(0xFFF9FBFB),
-  primary: Color(0xFF193CBB),
+  primary: Color(0xFF193CB8),
   primaryForeground: Color(0xFFEFF6FF),
   secondary: Color(0xFF22292B),
   secondaryForeground: Color(0xFFF9FBFB),
@@ -76,7 +76,7 @@ const ShadColorScheme kMfDarkColorScheme = ShadColorScheme(
   destructiveForeground: Color(0xFFFAFAFA),
   border: Color(0x1AFFFFFF),
   input: Color(0x1AFFFFFF),
-  ring: Color(0xFF193CBB),
+  ring: Color(0xFF193CB8),
   selection: Color(0xFF355172),
 );
 

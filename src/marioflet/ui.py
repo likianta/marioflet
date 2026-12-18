@@ -22,6 +22,9 @@ needs to import ``flet`` directly.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from dataclasses import field
+
 # Flet layout and primitive controls that shadcn does not provide
 from flet import Alignment
 from flet import Border
@@ -101,7 +104,7 @@ from flet_shadcn_ui import TableCell
 from flet_shadcn_ui import TableColumn
 from flet_shadcn_ui import TableRow
 from flet_shadcn_ui import Tabs
-from flet_shadcn_ui import Textarea
+from flet_shadcn_ui import Textarea as _FletTextarea
 from flet_shadcn_ui import TimePicker
 from flet_shadcn_ui import Toast
 from flet_shadcn_ui import ToastVariant
@@ -181,6 +184,21 @@ class MonoText(_FletText):
             fallbacks = mono_font_fallbacks()
             if fallbacks:
                 self.font_family_fallback = fallbacks
+
+
+@dataclass
+class Textarea(_FletTextarea):
+    """Shadcn textarea with optional monospace text (``mono=True``)."""
+
+    mono: bool = False
+    font_family: str = ""
+    font_family_fallback: list[str] = field(default_factory=list)
+
+    def init(self) -> None:
+        if self.mono and not self.font_family:
+            self.font_family = mono_font()
+            self.font_family_fallback = mono_font_fallbacks()
+
 
 __all__ = [
     "BORDER_WIDTH",
