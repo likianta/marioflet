@@ -59,8 +59,10 @@ def dev(
     marionette uri.
 
     params:
-        script: flet app script or directory (default: .; directories use -
-            main.py).
+        script: flet app script, directory (default: .; directories use -
+            main.py), or importable module path such as `my_app.main` or -
+            `my_app` (packages use `__main__.py`). A module path is launched -
+            with `flet run -m` so relative imports work.
         port (-p): flet web server port.
         device (-d): flutter device id (default: macos, windows, or linux).
         watch (-w): what `flet run` watches for python changes.
@@ -242,13 +244,14 @@ class DevSession:
         verbose: bool = False,
         startup_timeout: int,
     ) -> None:
-        self.script = _resolve_script(script)
+        self.script, self.module, self.cwd = _resolve_target(script)
         self.port = port
         self.device = device or _default_device()
         self.debug_binary = debug_binary
         self.flet = _find_flet(flet)
         self.watch = watch
-        self.ignore_dirs = _resolve_ignore_dirs(ignore_dirs, self.script)
+        ignore_base = self.script.parent if self.module is None else self.cwd
+        self.ignore_dirs = _resolve_ignore_dirs(ignore_dirs, ignore_base)
         self.no_client = no_client
         self.verbose = verbose
         self.startup_timeout = startup_timeout
@@ -265,6 +268,8 @@ class DevSession:
         _install_stop_handler()
 
         print(f'Script:     {self.script}')
+        if self.module is not None:
+            print(f'Module:     {self.module}')
         if not self.no_client:
             print(f'Client:     {self.debug_binary}')
         print(f'Device:     {self.device}')
@@ -302,7 +307,10 @@ class DevSession:
             *(str(path) for path in self.ignore_dirs),
         ]
         args.extend(['--ignore-dirs', ','.join(ignore_dirs)])
-        args.append(str(self.script))
+        if self.module is not None:
+            args.extend(['-m', self.module])
+        else:
+            args.append(str(self.script))
 
         env = os.environ.copy()
         # Suppresses the browser on macOS/Unix; Windows needs the stub in
@@ -311,7 +319,7 @@ class DevSession:
         env['PYTHONUNBUFFERED'] = '1'
         print('[flet] starting...')
         command = _flet_run_command(self.flet, args)
-        self.flet_process = _popen(command, cwd=self.script.parent, env=env)
+        self.flet_process = _popen(command, cwd=self.cwd, env=env)
         _pump_output(self.flet_process, 'flet')
 
     def _wait_for_flet(self) -> None:
@@ -648,20 +656,41 @@ def _install_debug_binary(source_dir: Path, target_exe: Path) -> None:
         ) from exc
 
 
-def _resolve_script(script: str) -> Path:
-    path = Path(script).expanduser()
-    if not path.is_absolute():
-        path = Path.cwd().joinpath(path)
+_MODULE_RE = re.compile(r'^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$')
+
+
+def _resolve_target(script: str) -> tuple[Path, str | None, Path]:
+    """Resolves a script file/directory or an importable module path.
+
+    Returns `(script_path, module_name, flet_cwd)`. A module is launched with
+    `flet run -m <module>` from the current working directory, which keeps
+    relative imports working; a file path keeps the script's directory as cwd.
+    """
+    raw = Path(script).expanduser()
+    path = raw if raw.is_absolute() else Path.cwd().joinpath(raw)
     path = path.resolve()
     if path.is_dir():
-        path = path.joinpath('main.py')
-    if not path.exists():
-        raise MariofletError(f'Script not found: {path}')
-    return path
+        candidate = path.joinpath('main.py')
+    else:
+        candidate = path
+    if candidate.exists():
+        return candidate, None, candidate.parent
+
+    if _MODULE_RE.match(script):
+        module_path = Path.cwd().joinpath(*script.split('.'))
+        if module_path.is_dir():
+            module_path = module_path.joinpath('__main__.py')
+        else:
+            module_path = module_path.with_suffix('.py')
+        module_path = module_path.resolve()
+        if module_path.is_file():
+            return module_path, script, Path.cwd()
+
+    raise MariofletError(f'Script or module not found: {script}')
 
 
-def _resolve_ignore_dirs(raw: str, script: Path) -> list[Path]:
-    """Resolves `--ignore-dirs` entries, relative to the app, like flet run."""
+def _resolve_ignore_dirs(raw: str, base_dir: Path) -> list[Path]:
+    """Resolves `--ignore-dirs` entries, relative to `base_dir`."""
     dirs: list[Path] = []
     for chunk in raw.split(','):
         name = chunk.strip()
@@ -669,7 +698,7 @@ def _resolve_ignore_dirs(raw: str, script: Path) -> list[Path]:
             continue
         path = Path(name).expanduser()
         if not path.is_absolute():
-            path = script.parent.joinpath(path)
+            path = base_dir.joinpath(path)
         dirs.append(path.resolve())
     return dirs
 

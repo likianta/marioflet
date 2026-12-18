@@ -214,16 +214,32 @@ class ShadcnThemeControl extends StatelessWidget {
     final radius = control.getBorderRadius("radius") ??
         const BorderRadius.all(Radius.circular(10));
 
-    final base = ShadThemeData(
+    var base = ShadThemeData(
       brightness: brightness,
       colorScheme: colorScheme,
       radius: radius,
       disableSecondaryBorder: true,
-      decoration: ShadDecoration(
+    );
+    // Set the focused border after construction: the factory merges theme
+    // decorations with the variant's default (radius 6, no padding), which
+    // would drop the padding and make focused inputs change height.
+    base = base.copyWith(
+      decoration: base.decoration.copyWith(
         focusedBorder: _PaddedSuperellipseBorder(
           side: ShadBorderSide(color: colorScheme.ring, width: 2),
           radius: radius,
           padding: const EdgeInsets.all(1),
+        ),
+      ),
+    );
+    // Keep text inputs on the shadcn regular control height token so their
+    // height never depends on custom pixels or on the focused border width.
+    final inputHeight = base.buttonSizesTheme.regular?.height ?? 40;
+    base = base.copyWith(
+      inputTheme: base.inputTheme.copyWith(
+        constraints: BoxConstraints(
+          minHeight: inputHeight,
+          maxHeight: inputHeight,
         ),
       ),
     );

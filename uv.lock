@@ -514,7 +514,7 @@ wheels = [
 
 [[package]]
 name = "marioflet"
-version = "0.1.0a6"
+version = "0.1.0a10"
 source = { editable = "." }
 dependencies = [
     { name = "argsense" },
