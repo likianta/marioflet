@@ -129,6 +129,7 @@ def build(
     flutter_exe = _find_executable('flutter', flutter)
     target_dir = _resolve_build_output(output)
     _prepare_output_dir(target_dir, force)
+    _apply_client_icon(client_path)
 
     command = [flutter_exe, 'build', 'windows', '--debug']
     if not pub:
@@ -599,6 +600,30 @@ def _resolve_debug_binary(client_binary_path: str = '') -> Path:
         'Build it first with `python -m marioflet build`, or pass '
         f'-b <exe or dir> / set {DEBUG_BINARY_ENV}.'
     )
+
+
+def _apply_client_icon(client_path: Path) -> None:
+    """Embed marioflet's icon into the Flutter Windows runner resources."""
+    icon_source = Path(__file__).resolve().with_name('flet_squircle_icon.ico')
+    if not icon_source.is_file():
+        return
+    resources_dir = client_path.joinpath('windows', 'runner', 'resources')
+    target_icon = resources_dir.joinpath('app_icon.ico')
+    try:
+        needs_update = (
+            not target_icon.is_file()
+            or target_icon.read_bytes() != icon_source.read_bytes()
+        )
+    except OSError:
+        needs_update = True
+    if not needs_update:
+        return
+    resources_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(icon_source, target_icon)
+    rc_file = client_path.joinpath('windows', 'runner', 'Runner.rc')
+    if rc_file.is_file():
+        os.utime(rc_file, None)
+    print(f'[build] applied marioflet icon: {icon_source}')
 
 
 def _install_debug_binary(source_dir: Path, target_exe: Path) -> None:
