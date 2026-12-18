@@ -51,6 +51,7 @@ def dev(
     ignore_dirs: str = '',
     client: bool = True,
     client_binary_path: str = '',
+    verbose: bool = False,
     startup_timeout: int = 5,
 ) -> None:
     """
@@ -74,6 +75,9 @@ def dev(
             path to the debug client exe, or the directory containing it. -
             defaults to MARIOFLET_DEBUG_BINARY, then -
             ~/.marioflet/<version>/marioflet_debug.exe.
+        verbose (-v): print all output from the debug client (the Flet Dart
+            client is very chatty in debug builds; only errors are shown by
+            default).
         startup_timeout: seconds to wait for the flet server.
     """
     if watch not in _WATCH_MODES:
@@ -93,6 +97,7 @@ def dev(
         watch=watch,
         ignore_dirs=ignore_dirs,
         no_client=not client,
+        verbose=verbose,
         startup_timeout=startup_timeout,
     )
     session.run()
@@ -233,6 +238,7 @@ class DevSession:
         watch: str,
         ignore_dirs: str,
         no_client: bool,
+        verbose: bool = False,
         startup_timeout: int,
     ) -> None:
         self.script = _resolve_script(script)
@@ -243,6 +249,7 @@ class DevSession:
         self.watch = watch
         self.ignore_dirs = _resolve_ignore_dirs(ignore_dirs, self.script)
         self.no_client = no_client
+        self.verbose = verbose
         self.startup_timeout = startup_timeout
 
         self.flet_process: subprocess.Popen[str] | None = None
@@ -355,6 +362,7 @@ class DevSession:
             'client',
             on_line=self._on_client_line,
             on_exit=lambda: self._on_client_exit(process),
+            line_filter=None if self.verbose else _should_print_client_line,
         )
 
     def _restart_client(self) -> None:
@@ -769,18 +777,35 @@ def _popen(
     return subprocess.Popen(command, **kwargs)
 
 
+def _should_print_client_line(line: str) -> bool:
+    """The debug Flet client logs every widget rebuild; keep only failures."""
+    return any(
+        marker in line
+        for marker in (
+            'Lost connection',
+            'EXCEPTION CAUGHT',
+            'Unhandled Exception',
+            'Error:',
+            'Failed to',
+            '[ERROR',
+        )
+    )
+
+
 def _pump_output(
     process: subprocess.Popen[str],
     label: str,
     *,
     on_line: tp.Callable[[str], None] | None = None,
     on_exit: tp.Callable[[], None] | None = None,
+    line_filter: tp.Callable[[str], bool] | None = None,
 ) -> None:
     def worker() -> None:
         assert process.stdout is not None
         for line in process.stdout:
             text = line.rstrip('\n')
-            print(f'[{label}] {text}', flush=True)
+            if line_filter is None or line_filter(text):
+                print(f'[{label}] {text}', flush=True)
             if on_line is not None:
                 on_line(text)
         process.wait()

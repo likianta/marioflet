@@ -160,6 +160,7 @@ Useful `dev` options:
 - `-p, --port` — Flet server port (default `8550`).
 - `-d, --device` — Flutter device (default `macos`, `windows`, or `linux`).
 - `-b, --client-binary-path` — debug client exe or its directory.
+- `-v, --verbose` — print all debug-client output (the Flet Dart client logs every rebuild in debug builds; by default only client errors are shown).
 - `--watch {script,dir,recursive}` — what Flet watches (default `dir`).
 - `--ignore-dirs` — extra directories to exclude from the watch, comma-separated.
 - `--no-client` — start only the Flet server.
