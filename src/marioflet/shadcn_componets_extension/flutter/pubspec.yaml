@@ -11,5 +11,6 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.6.0
+  shadcn_ui: ^0.57.1
   flet:
     path: ../../../../upstream/flet/packages/flet
