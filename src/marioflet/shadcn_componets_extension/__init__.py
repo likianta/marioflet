@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Optional
 
 import flet as ft
+from flet_shadcn_ui import ColorScheme
 
 __all__ = ["ShadcnTheme", "SquircleContainer"]
 
@@ -18,13 +19,13 @@ class SquircleContainer(ft.LayoutControl):
     look like a squircle (as used by forui / iOS).
     """
 
-    content: Optional[ft.Control] = None
-    bgcolor: Optional[ft.ColorValue] = None
-    border: Optional[ft.Border] = None
-    border_radius: Optional[ft.BorderRadiusValue] = None
-    padding: Optional[ft.PaddingValue] = None
-    alignment: Optional[ft.Alignment] = None
-    on_click: Optional[ft.ControlEventHandler] = None
+    content: ft.Control | None = None
+    bgcolor: ft.ColorValue | None = None
+    border: ft.Border | None = None
+    border_radius: ft.BorderRadiusValue | None = None
+    padding: ft.PaddingValue | None = None
+    alignment: ft.Alignment | None = None
+    on_click: ft.ControlEventHandler | None = None
 
 
 @ft.control("MarioShadTheme")
@@ -38,6 +39,6 @@ class ShadcnTheme(ft.LayoutControl):
     """
 
     content: ft.Control
-    color_scheme: str = "zinc"
-    brightness: Optional[ft.Brightness] = None
-    radius: Optional[ft.BorderRadiusValue] = None
+    color_scheme: ColorScheme | str = "zinc"
+    brightness: ft.Brightness | None = None
+    radius: ft.BorderRadiusValue | None = None

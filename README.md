@@ -105,7 +105,8 @@ What `dev` does:
 2. Starts `flet run -w -p 8550 -d`, with browser opening suppressed: `BROWSER=true` on macOS, and a stubbed `webbrowser` inside flet-cli on Windows, where `BROWSER=true` only falls back to the real browser (Python 3.14 runs the value without a shell).
 3. Waits until `http://127.0.0.1:8550` is reachable.
 4. Launches the debug binary directly with `FLUTTER_ENGINE_SWITCH_*` enabling the VM service, passing `http://127.0.0.1:8550` as its argument.
-5. Parses the VM service URI from the client output and stores it in `.marioflet/session.json`.
+5. Parses the VM service URI from the client output and stores the session
+   state in `~/.marioflet/sessions/<port>.json` (or `$MARIOFLET_STATE_DIR`).
 6. Prints the URI when it becomes available.
 
 In another terminal, print the connection details:
@@ -175,7 +176,52 @@ Useful `dev` options:
 - **Reconnect after a client restart**: the VM service URI changes. Run `python -m marioflet connect` again and reconnect the agent.
 - **Stop everything**: `python -m marioflet stop`.
 
-Runtime state is written to `.marioflet/session.json` and `.marioflet/restart.request`; both are git-ignored.
+Runtime state is written to `~/.marioflet/sessions/<port>.json` with a
+matching `<port>.restart` request file, so several dev sessions can run at
+once. Each session gets its own file and is addressed with
+`--session <port|session-id|pid>`; `python -m marioflet sessions` lists the
+active ones. Legacy `.marioflet/session.json` files are no longer used.
+
+## UI components
+
+Import marioflet as `mf` instead of mixing `flet` and `flet-shadcn-ui`:
+
+```python
+import marioflet as mf
+
+def main(page: mf.Page):
+    page.theme = mf.PageTheme(
+        color_scheme_seed='#2F6FED', font_family='Segoe UI', use_material3=True
+    )
+    page.add(
+        mf.ShadcnTheme(
+            color_scheme=mf.ColorScheme.ZINC,
+            expand=True,
+            content=mf.Column(
+                [
+                    mf.Input(label='Name', placeholder='My service'),
+                    mf.Switch(label='Auto start'),
+                    mf.Button('Save', leading=mf.LucideIcons.CHECK),
+                ],
+                spacing=12,
+            ),
+        )
+    )
+```
+
+- Shadcn controls and enums: `Button`, `IconButton`, `Input`, `Textarea`,
+  `Switch`, `Checkbox`, `Select`, `Card`, `Badge`, `Alert`, `Dialog`, `Tabs`,
+  `Table`, `Separator`, `Tooltip`, `ButtonVariant`, `BadgeVariant`,
+  `AlertVariant`, `DialogVariant`, `ColorScheme`, `LucideIcons`, and the
+  other `flet-shadcn-ui` exports.
+- Marioflet extensions: `ShadcnTheme` (also exported as `Theme`) keeps the
+  shadcn palette while taking primary/ring/border from the Flet page theme;
+  `SquircleContainer` draws continuous (superellipse) corners.
+- Flet primitives re-exported for layouts and text: `Column`, `Row`, `Stack`,
+  `Container`, `GridView`, `ListView`, `Text`, `Icon`, `Page`, `run`, plus
+  their common enums/types (`Colors`, `Alignment`, `Padding`, `Border`,
+  `FontWeight`, `TextOverflow`, `ScrollMode`, ...). Use
+  `mf.PageTheme` when configuring `page.theme`.
 
 ## Development notes
 
