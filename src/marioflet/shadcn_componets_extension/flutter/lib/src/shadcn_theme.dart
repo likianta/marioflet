@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'tokens.dart';
+
 /// A superellipse border that still preserves [padding].
 ///
 /// [ShadRoundedSuperellipseBorder] drops padding in its constructor, which
@@ -179,13 +181,18 @@ ShadThemeData _withSuperellipseTheme(
   );
 }
 
-/// Applies a shadcn theme whose key colors are taken from the enclosing
-/// Material theme, so shadcn controls stay in sync with the Flet page theme.
+/// Applies marioflet's shadcn-style theme, built from Forui preset `fcbbbd`
+/// (Mist base, Blue primary, Inter typography, Lucide icons, Large radius).
+///
+/// `color_scheme` defaults to `mist`. Any other `flet-shadcn-ui` scheme name
+/// falls back to the older behaviour that takes primary/border colors from the
+/// enclosing Material theme.
 ///
 /// All shadcn borders are converted to superellipse (squircle) shapes using
-/// the configured radius. Secondary outward focus rings are disabled: focus
-/// is drawn as an inside border instead, which avoids clipping by scroll
-/// viewports and keeps control sizes stable while focused.
+/// the configured radius. Widgets and panels share one radius token (14pt).
+/// Secondary outward focus rings are disabled: focus is drawn as an inside
+/// border instead, which avoids clipping by scroll viewports and keeps control
+/// sizes stable while focused.
 class ShadcnThemeControl extends StatelessWidget {
   final Control control;
 
@@ -199,26 +206,36 @@ class ShadcnThemeControl extends StatelessWidget {
     final materialScheme = materialTheme.colorScheme;
     final brightness =
         control.getBrightness("brightness") ?? materialTheme.brightness;
-    final baseScheme = ShadColorScheme.fromName(
-      control.getString("color_scheme", "zinc")!,
-      brightness: brightness,
-    );
-    final primary = materialScheme.primary;
-    final colorScheme = baseScheme.copyWith(
-      primary: primary,
-      primaryForeground: materialScheme.onPrimary,
-      ring: primary,
-      border: materialScheme.outlineVariant,
-      input: materialScheme.outlineVariant,
-    );
+    final schemeName = control.getString("color_scheme", "mist")!;
+    final ShadColorScheme colorScheme;
+    if (schemeName == "mist") {
+      colorScheme = brightness == Brightness.light
+          ? kMfLightColorScheme
+          : kMfDarkColorScheme;
+    } else {
+      final baseScheme = ShadColorScheme.fromName(
+        schemeName,
+        brightness: brightness,
+      );
+      final primary = materialScheme.primary;
+      colorScheme = baseScheme.copyWith(
+        primary: primary,
+        primaryForeground: materialScheme.onPrimary,
+        ring: primary,
+        border: materialScheme.outlineVariant,
+        input: materialScheme.outlineVariant,
+      );
+    }
     final radius = control.getBorderRadius("radius") ??
-        const BorderRadius.all(Radius.circular(10));
+        const BorderRadius.all(Radius.circular(kMfRadius));
 
     var base = ShadThemeData(
       brightness: brightness,
       colorScheme: colorScheme,
       radius: radius,
       disableSecondaryBorder: true,
+      textTheme: mfTextTheme(),
+      buttonSizesTheme: kMfButtonSizes,
     );
     // Set the focused border after construction: the factory merges theme
     // decorations with the variant's default (radius 6, no padding), which
@@ -232,11 +249,17 @@ class ShadcnThemeControl extends StatelessWidget {
         ),
       ),
     );
-    // Keep text inputs on the shadcn regular control height token so their
-    // height never depends on custom pixels or on the focused border width.
-    final inputHeight = base.buttonSizesTheme.regular?.height ?? 40;
+    // Keep text inputs on the Forui desktop field height token (md = 36pt) so
+    // their height never depends on custom pixels or the focused border width.
+    // Tighter vertical padding fits the 36pt field height without overflow.
+    final inputHeight =
+        base.buttonSizesTheme.regular?.height ?? kMfFieldHeightMd;
     base = base.copyWith(
       inputTheme: base.inputTheme.copyWith(
+        padding: const EdgeInsets.symmetric(
+          horizontal: kMfSpace3,
+          vertical: kMfSpace1,
+        ),
         constraints: BoxConstraints(
           minHeight: inputHeight,
           maxHeight: inputHeight,

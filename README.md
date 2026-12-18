@@ -223,6 +223,40 @@ def main(page: mf.Page):
   `FontWeight`, `TextOverflow`, `ScrollMode`, ...). Use
   `mf.PageTheme` when configuring `page.theme`.
 
+### Design tokens
+
+The default theme follows Forui preset `fcbbbd`: Mist base colors, Blue
+primary, Inter typography, Lucide icons and the Large radius scale. Tokens live
+in `marioflet/tokens.py` and are exported on `mf`:
+
+- `mf.pt(value)` marks lengths in pt. Flet/Flutter logical units match Forui's
+  pt values 1:1; no CSS-style 4/3 px conversion is applied.
+- `mf.RADIUS` (14pt) is the single radius token shared by widgets and panels
+  (cards, dialogs, surfaces); there are no separate widget-radius and
+  panel-radius tokens.
+- `mf.SPACE_*` is a 4pt spacing grid (4, 8, 12, 16, 20, 24, 32pt).
+- `mf.FIELD_HEIGHT_*`, `mf.ICON_BUTTON_SIZE`, `mf.ITEM_HEIGHT`,
+  `mf.TILE_HEIGHT` mirror Forui `FSizes` desktop values.
+- `mf.FONT_SIZE_*`, `mf.FONT_FAMILY` mirror Forui `FTypeface` desktop values.
+- `mf.LIGHT_COLORS` / `mf.DARK_COLORS` expose the Mist + Blue semantic
+  palette.
+
+`ShadcnTheme` defaults to `color_scheme='mist'`, applies the forui colors,
+typography and field heights, and uses the single radius token. Passing any
+other `flet-shadcn-ui` scheme name keeps the older fallback that takes
+primary/border colors from the Flet Material page theme.
+
+### Tooltip policy
+
+Avoid tooltips unless the information cannot be conveyed by the control's
+form, label or state. Buttons, icon buttons and status controls should make
+their purpose visible on their own; this keeps the UI concise and avoids
+extra accessibility nodes (AXTree warnings). Only add a tooltip when it
+carries genuinely unavailable information.
+
+Forui reference sources are linked under `upstream/forui`, `upstream/forui_cli`
+and `upstream/forui_lucide` (junctions to the pub cache).
+
 ## Development notes
 
 - **Start order matters.** The CLI starts the Flet server first and only then launches the client. If you start them manually, do the same; starting the client during server restarts can leave Flet's boot screen stuck on "Working...".

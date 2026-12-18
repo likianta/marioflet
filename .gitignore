@@ -5,6 +5,7 @@
 /bin/
 /build/
 /macos/
+/references/
 /upstream/**
 .DS_Store
 __pycache__/

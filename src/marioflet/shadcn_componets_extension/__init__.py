@@ -30,15 +30,15 @@ class SquircleContainer(ft.LayoutControl):
 
 @ft.control("MarioShadTheme")
 class ShadcnTheme(ft.LayoutControl):
-    """A ``shad.Theme`` replacement that follows the Flet page color scheme.
+    """Marioflet's shadcn-style theme control.
 
-    The shadcn color scheme preset still supplies surfaces and muted colors,
-    while ``primary``/``ring``/``input``/``border`` come from the Material
-    theme: primary and ring use ``colorScheme.primary`` and outlines use
-    ``colorScheme.outlineVariant`` (the same color as Flet containers).
+    Defaults to Forui preset ``fcbbbd``: Mist base colors, Blue primary,
+    Inter typography, Lucide icons and a single Large radius token (14pt)
+    shared by widgets and panels. Pass another ``flet-shadcn-ui`` color scheme
+    name to use it with the enclosing Flet Material theme's primary color.
     """
 
     content: ft.Control
-    color_scheme: ColorScheme | str = "zinc"
+    color_scheme: ColorScheme | str = "mist"
     brightness: ft.Brightness | None = None
     radius: ft.BorderRadiusValue | None = None

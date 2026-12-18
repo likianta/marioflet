@@ -111,11 +111,81 @@ from flet_shadcn_ui import Tooltip
 from marioflet.shadcn_componets_extension import ShadcnTheme
 from marioflet.shadcn_componets_extension import SquircleContainer
 
+# Design tokens (pt based, forui preset fcbbbd)
+from marioflet.tokens import BORDER_WIDTH
+from marioflet.tokens import CALENDAR_SIZE
+from marioflet.tokens import DARK_COLORS
+from marioflet.tokens import FIELD_HEIGHT_LG
+from marioflet.tokens import FIELD_HEIGHT_MD
+from marioflet.tokens import FIELD_HEIGHT_SM
+from marioflet.tokens import FIELD_HEIGHT_XS
+from marioflet.tokens import FONT_FAMILY
+from marioflet.tokens import FONT_FAMILY_FALLBACK
+from marioflet.tokens import FONT_SIZE_LG
+from marioflet.tokens import FONT_SIZE_MD
+from marioflet.tokens import FONT_SIZE_SM
+from marioflet.tokens import FONT_SIZE_XL
+from marioflet.tokens import FONT_SIZE_XL2
+from marioflet.tokens import FONT_SIZE_XL3
+from marioflet.tokens import FONT_SIZE_XL4
+from marioflet.tokens import FONT_SIZE_XS
+from marioflet.tokens import FONT_SIZE_XS2
+from marioflet.tokens import FONT_SIZE_XS3
+from marioflet.tokens import ICON_BUTTON_SIZE
+from marioflet.tokens import ICON_SIZE_MD
+from marioflet.tokens import ICON_SIZE_SM
+from marioflet.tokens import ITEM_HEIGHT
+from marioflet.tokens import LIGHT_COLORS
+from marioflet.tokens import RADIUS
+from marioflet.tokens import SPACE_1
+from marioflet.tokens import SPACE_2
+from marioflet.tokens import SPACE_3
+from marioflet.tokens import SPACE_4
+from marioflet.tokens import SPACE_5
+from marioflet.tokens import SPACE_6
+from marioflet.tokens import SPACE_8
+from marioflet.tokens import TILE_HEIGHT
+from marioflet.tokens import ColorTokens
+from marioflet.tokens import pt
+
 # `mf.Theme` is marioflet's theme wrapper, which follows the Flet page's
 # primary color. Use `mf.PageTheme` when configuring `page.theme` itself.
 Theme = ShadcnTheme
 
 __all__ = [
+    "BORDER_WIDTH",
+    "CALENDAR_SIZE",
+    "DARK_COLORS",
+    "FIELD_HEIGHT_LG",
+    "FIELD_HEIGHT_MD",
+    "FIELD_HEIGHT_SM",
+    "FIELD_HEIGHT_XS",
+    "FONT_FAMILY",
+    "FONT_FAMILY_FALLBACK",
+    "FONT_SIZE_LG",
+    "FONT_SIZE_MD",
+    "FONT_SIZE_SM",
+    "FONT_SIZE_XL",
+    "FONT_SIZE_XL2",
+    "FONT_SIZE_XL3",
+    "FONT_SIZE_XL4",
+    "FONT_SIZE_XS",
+    "FONT_SIZE_XS2",
+    "FONT_SIZE_XS3",
+    "ICON_BUTTON_SIZE",
+    "ICON_SIZE_MD",
+    "ICON_SIZE_SM",
+    "ITEM_HEIGHT",
+    "LIGHT_COLORS",
+    "RADIUS",
+    "SPACE_1",
+    "SPACE_2",
+    "SPACE_3",
+    "SPACE_4",
+    "SPACE_5",
+    "SPACE_6",
+    "SPACE_8",
+    "TILE_HEIGHT",
     "Accordion",
     "AccordionItem",
     "Alert",
@@ -137,6 +207,7 @@ __all__ = [
     "Card",
     "Checkbox",
     "ColorScheme",
+    "ColorTokens",
     "Colors",
     "Column",
     "Container",
@@ -199,5 +270,6 @@ __all__ = [
     "Toast",
     "ToastVariant",
     "Tooltip",
+    "pt",
     "run",
 ]
