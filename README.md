@@ -73,10 +73,10 @@ The result is a debug Flet client with `marionette_flutter`, `marionette_materia
 Build the debug client into a reusable binary:
 
 ```bash
-uv run python -m marioflet build -o bin
+uv run python -m marioflet build -o bin/0.1.0a5
 ```
 
-This installs `bin/<version>/marioflet_debug.exe` along with the runtime DLLs and `data/` directory it needs. Without `-o`, the output root defaults to `~/.marioflet`, so the binary lands in `~/.marioflet/<version>/marioflet_debug.exe`. `dev` requires this binary and exits with an error if it is missing. To point `dev` elsewhere, pass `-b <exe or dir>` or set `MARIOFLET_DEBUG_BINARY` (accepts the exe or the directory containing it, e.g. `bin/<version>`).
+This writes `marioflet_debug.exe`, the runtime DLLs, and `data/` directly into the given directory (`bin/0.1.0a5/`). Without `-o`, the output directory defaults to `~/.marioflet/<version>/`. The target directory is created if missing; if it exists it must be empty, otherwise the command exits with an error unless `-f/--force` is passed. `dev` requires this binary and exits with an error if it is missing. To point `dev` at it, pass `-b <exe or dir>` or set `MARIOFLET_DEBUG_BINARY` (accepts the exe or the directory containing it).
 
 ### 4. Register the Marionette MCP server
 
@@ -93,8 +93,8 @@ Then add `marionette_mcp` as a stdio MCP server in your AI client. `marionette_m
 Build the debug binary once (see Setup), then start a dev session:
 
 ```bash
-uv run python -m marioflet build -o bin
-uv run python -m marioflet dev -b bin/<version> playground/click_counter.py
+uv run python -m marioflet build -o bin/0.1.0a5
+uv run python -m marioflet dev -b bin/0.1.0a5 playground/click_counter.py
 ```
 
 If the binary was built to the default `~/.marioflet/<version>/marioflet_debug.exe`, `-b` can be omitted.
@@ -149,7 +149,8 @@ ft.FilledButton("Increment", key="counter_button", on_click=increment)
 
 Useful `build` options:
 
-- `-o, --output` — output root directory; installs `<output>/<version>/marioflet_debug.exe` (default: `~/.marioflet`).
+- `-o, --output` — target directory for `marioflet_debug.exe` and its runtime files (default: `~/.marioflet/<version>`).
+- `-f, --force` — overwrite the output directory if it is not empty.
 - `--client-dir` — path to the Flet client Flutter project.
 - `--flutter` — explicit Flutter executable path.
 - `--pub` — let `flutter build` resolve packages instead of passing `--no-pub`.
@@ -169,7 +170,7 @@ Useful `dev` options:
 ## Development workflow
 
 - **Python changes**: `flet run` detects changes in the watched directory, kills the Python process, and starts it again. The Flutter window stays open and reconnects. `python -m marioflet reload` triggers the same path. Python state is lost on every reload.
-- **Flet client Dart changes**: rebuild the debug binary with `python -m marioflet build -o bin`, then run `python -m marioflet stop` and start a new dev session (or restart after rebuilding). `flutter run` hot reload/restart is not used; the client is launched directly from the prebuilt binary.
+- **Flet client Dart changes**: rebuild the debug binary with `python -m marioflet build -o <dir> -f`, then run `python -m marioflet stop` and start a new dev session (or restart after rebuilding). `flutter run` hot reload/restart is not used; the client is launched directly from the prebuilt binary.
 - **Reconnect after a client restart**: the VM service URI changes. Run `python -m marioflet connect` again and reconnect the agent.
 - **Stop everything**: `python -m marioflet stop`.
 

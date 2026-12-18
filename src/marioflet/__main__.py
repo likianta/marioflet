@@ -51,10 +51,10 @@ def dev(
     ignore_dirs: str = '',
     client: bool = True,
     client_binary_path: str = '',
-    startup_timeout: int = 180,
+    startup_timeout: int = 5,
 ) -> None:
     """
-    start the flet app and the prebuilt debug flet client, then print the
+    Start the flet app and the prebuilt debug flet client, then print the -
     marionette uri.
 
     params:
@@ -103,23 +103,27 @@ def build(
     client_dir: str = '',
     flutter: str = '',
     pub: bool = False,
+    force: bool = False,
 ) -> None:
     """
     build the instrumented debug flet client and install it as a reusable
-    binary under <output>/<version>/marioflet_debug.exe.
+    binary in a directory.
 
     params:
-        output (-o): output root directory (default: ~/.marioflet).
+        output (-o): target directory for marioflet_debug.exe and its runtime
+            files (default: ~/.marioflet/<version>).
         client_dir: path to the flet client flutter project.
         flutter: flutter executable (default: flutter on path).
         pub: let `flutter build` resolve packages instead of passing --no-pub.
+        force (-f): overwrite the output directory if it is not empty.
     """
     if os.name != 'nt':
         raise MariofletError('`build` is currently supported on Windows only.')
     client_path = _find_client_dir(client_dir)
     _check_client_instrumented(client_path)
     flutter_exe = _find_executable('flutter', flutter)
-    target_exe = _resolve_build_output(output)
+    target_dir = _resolve_build_output(output)
+    _prepare_output_dir(target_dir, force)
 
     command = [flutter_exe, 'build', 'windows', '--debug']
     if not pub:
@@ -138,6 +142,7 @@ def build(
         raise MariofletError(
             f'Built debug client not found in {source_dir}'
         )
+    target_exe = target_dir.joinpath(_debug_binary_filename())
     _install_debug_binary(source_dir, target_exe)
     print(f'Debug binary ready: {target_exe}')
 
@@ -524,18 +529,33 @@ def _default_binary_path() -> Path:
 
 def _resolve_build_output(output: str) -> Path:
     if not output:
-        target_dir = _default_binary_dir()
-    else:
-        path = Path(output).expanduser()
-        if not path.is_absolute():
-            path = Path.cwd().joinpath(path)
-        path = path.resolve()
-        if path.suffix.lower() == '.exe' or (
-            path.exists() and path.is_file()
-        ):
-            return path
-        target_dir = path.joinpath(_version())
-    return target_dir.joinpath(_debug_binary_filename())
+        return _default_binary_dir()
+    path = Path(output).expanduser()
+    if not path.is_absolute():
+        path = Path.cwd().joinpath(path)
+    return path.resolve()
+
+
+def _prepare_output_dir(target_dir: Path, force: bool) -> None:
+    if target_dir.exists():
+        if not target_dir.is_dir():
+            raise MariofletError(
+                f'Output path exists and is not a directory: {target_dir}'
+            )
+        if any(target_dir.iterdir()):
+            if not force:
+                raise MariofletError(
+                    f'Output directory is not empty: {target_dir}. '
+                    'Pass -f/--force to overwrite it.'
+                )
+            try:
+                shutil.rmtree(target_dir)
+            except OSError as exc:
+                raise MariofletError(
+                    f'Could not clear output directory {target_dir} '
+                    f'(is an existing instance still running?): {exc}'
+                ) from exc
+    target_dir.mkdir(parents=True, exist_ok=True)
 
 
 def _resolve_debug_binary(client_binary_path: str = '') -> Path:
